@@ -1,0 +1,38 @@
+# The launcher's style. The Style menu writes it too; settings left out have
+# their default, and defaults.toml next to this file lists them all.
+# Changes show on the phone within a second; errors.txt says what was ignored.
+
+version = 1
+theme = "snow"
+background = "2-snow.jpg"
+
+[home]
+app-tiles = false
+recent-apps = false
+app-animation = true
+page-turn = "curl"
+columns = 9
+cover-screen = false
+
+[widgets]
+gaps-in = 1
+gaps-out = 1
+opacity = 1
+frost = true
+border-width = 0
+
+[screens]
+border-width = 1
+wrap = true
+
+[keybar]
+gaps-out = 3
+
+[icons]
+monochrome = true
+
+[corners]
+scale = 0.5
+
+[gestures]
+swipe-down = "market-panel-phoenixbyrd-notification-center.owl"

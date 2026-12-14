@@ -1,0 +1,34 @@
+# Home's pages, left to right: a face, or tiles on a grid of `columns` columns (home.columns in
+# ../style/style.toml sets the grid). Moving things on the phone rewrites this file, and home
+# follows edits to it. A tile is { widget = "file.owl" }, { app = "…" } or { folder = "name", apps = [...] },
+# at x, y (cells from the top left) and w, h wide and tall; without x and y it takes the first free spot.
+# A widget file left out stays where it is, and a new one goes by its own page:, order: and size:;
+# an app left out comes off home. An app is a package, "pkg/activity" (with "@profile" for a work
+# profile's), "linux:<desktop id>" or "owl:<file>".
+# A foldable's cover screen has pages of its own under [cover], as [[cover.page]]; without them it
+# starts from the pages above. With home.unfolded-layout, a Fold's inner screen has its own under
+# [unfolded] (its columns home.unfolded-columns), starting from the pages above side by side.
+# What couldn't be read is in errors.txt next to this file.
+version = 1
+columns = 9
+
+[[page]]
+face = "market-face-monomcz-shell-page.owl"
+
+[[page]]
+tiles = [
+  { widget = "market-husseinelmotayam-alt-whatsapp-chats.owl", x = 0, y = 0, w = 4, h = 2 },
+  { widget = "market-derekross-bitcoin.owl", x = 4, y = 0, w = 5, h = 2 },
+  { widget = "agent-opencode.owl", x = 0, y = 2, w = 9, h = 4 },
+  { widget = "market-codebyahad-anime-list.owl", x = 0, y = 6, w = 4, h = 3 },
+  { widget = "market-paelsam-manga-stats.owl", x = 4, y = 6, w = 5, h = 3 },
+  { widget = "market-mindlosted-music-volume.owl", x = 0, y = 15, w = 9, h = 2 },
+]
+
+[[page]]
+tiles = [
+  { widget = "market-iosue-iulianus-loyalty-card.owl", x = 0, y = 0, w = 9, h = 3 },
+  { widget = "market-zukirugraphic-katakana.owl", x = 0, y = 3, w = 9, h = 6 },
+  { widget = "market-zukirugraphic-hiragana.owl", x = 0, y = 9, w = 9, h = 5 },
+  { widget = "market-nyaadesu-tailscale.owl", x = 0, y = 14, w = 9, h = 3 },
+]

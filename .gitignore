@@ -1,0 +1,34 @@
+# Secrets / credentials
+gh/hosts.yml
+gh/*.log
+**/*secret*
+**/*token*
+**/*.key
+**/*.pem
+
+# Runtime / sockets / logs
+*.sock
+*.sock.*
+*.pid
+*.log
+
+# Caches / transient
+**/Cache/
+**/cache/
+**/GPUCache/
+**/Code Cache/
+**/Crash Reports/
+
+# omalauncher widget generated artifacts
+omalauncher/widgets/.check/
+omalauncher/widgets/.preview/
+omalauncher/widgets/.errors/
+omalauncher/widgets/.market*.json
+omalauncher/widgets/.removed/
+omalauncher/widgets/.version
+omalauncher/widgets/.README.md.etag
+omalauncher/widgets/examples/
+
+# misc
+*.tmp
+pulse/cookie

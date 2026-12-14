@@ -1,0 +1,39 @@
+# Nothing Light — frosted glass / satin silver / graphite.
+# Inspired by official Ear (3a), Headphone (1), Headphone (1) Pro and
+# Phone (4a) Pro imagery. Neutrals are UI adaptations, not factory color codes.
+# Red interaction accent; window borders are independently neutral.
+mode = "light"
+
+accent = "#D71921"
+hyprland_active_border = "#969696"
+hyprland_inactive_border = "#BEBEBE"
+selection = "#BCBCBC"
+selection_background = "#BCBCBC"
+selection_foreground = "#303030"
+muted = "#606060"
+
+background = "#EAEAEA"
+dark_background = "#E0E0E0"
+darker_background = "#D2D2D2"
+lighter_background = "#F6F6F6"
+
+foreground = "#414141"
+dark_foreground = "#696969"
+light_foreground = "#535353"
+bright_foreground = "#303030"
+
+red = "#D71921"
+yellow = "#606060"
+orange = "#D71921"
+green = "#535353"
+cyan = "#494949"
+blue = "#606060"
+magenta = "#585858"
+brown = "#696969"
+
+bright_red = "#D71921"
+bright_yellow = "#494949"
+bright_green = "#414141"
+bright_cyan = "#353535"
+bright_blue = "#494949"
+bright_magenta = "#414141"
