@@ -41,6 +41,11 @@ as this launcher ships it. Likewise keybar.owl (`keybar "name" { }`) is the term
 keyboard while typing in a terminal, and .stock-keybar.owl the bar as shipped; strip.owl (`strip "name" { }`)
 is the strip of recent apps above home's prompt bar, and .stock-strip.owl the strip as shipped.
 
+An animated wallpaper for the lock screen or home is a `wallpaper "name" { }` file there (docs/wallpapers.md),
+picked in style.toml with wallpaper for home and lock-wallpaper for the lock screen. When the user asks for a
+live wallpaper or an animated lock screen, write one. Only the user can make the launcher Android's wallpaper, once,
+in settings › style › wallpaper; owl-check says whether they have.
+
 Saved files show up on the phone within a second. After saving, run `owl-check <file>`: it prints the errors
 and the path of a PNG of the tile or view, drawn with live data; look at it to check the layout. examples/
 holds more widgets to learn from or move up to use. Scripts and hooks can set a running widget's state or
@@ -48,8 +53,8 @@ refresh it with `owl-send <file> set <state> <value>` and `owl-send <file> refre
 
 ## The launcher's look and home
 
-The launcher's look (theme, background, tile spacing and borders, corners, the system bars' colors, the
-terminals' font) is ~/.config/omalauncher/style/style.toml; defaults.toml next to it lists
+The launcher's look (theme, the wallpapers of home and the lock screen, an image or an animated one each, tile
+spacing and borders, corners, the system bars' colors, the terminals' font) is ~/.config/omalauncher/style/style.toml; defaults.toml next to it lists
 every setting with its default and range. Changes show within a second; errors.txt there says what
 was ignored and why.
 

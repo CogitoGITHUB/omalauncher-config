@@ -6,8 +6,14 @@ version = 1
 # The Omarchy theme, by its directory name in ~/.local/share/omarchy/themes or ~/.config/omarchy/themes (yours win).
 # theme = "…"
 
-# A file name from the theme's backgrounds/ or ~/.config/omarchy/backgrounds/<theme>/. Unset: the theme's first.
+# A file name from the theme's backgrounds/ or ~/.config/omarchy/backgrounds/<theme>/. Home doesn't show it while wallpaper names an animated one. Unset: the theme's first.
 # background = "…"
+
+# An animated wallpaper on home in place of the background: a wallpaper "name" { } file's name in ~/.config/omalauncher/widgets, like "wallpaper-aurora.owl". Leave it out to show an image, which background picks. It shows once the launcher is Android's wallpaper, which only the user can set (settings › style › wallpaper).
+# wallpaper = "…"
+
+# The lock screen's wallpaper: an animated one's file name, like "wallpaper-aurora.owl"; "background" for the image background picks; or the file name of another image from the folders background takes them from. Unset: the same as home. It shows once the launcher is Android's wallpaper on the lock screen too, which only the user can set (settings › style › wallpaper).
+# lock-wallpaper = "…"
 
 # The font family of the launcher's text and widgets: "system" is Android's monospace; fc-list :spacing=100 lists those Linux has.
 font = "system"

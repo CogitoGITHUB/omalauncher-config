@@ -3,8 +3,9 @@
 # Changes show on the phone within a second; errors.txt says what was ignored.
 
 version = 1
-theme = "snow"
-background = "2-snow.jpg"
+theme = "snow-dark"
+background = "black.jpg"
+font = "JetBrains Mono NL"
 
 [home]
 app-tiles = false
@@ -13,6 +14,7 @@ app-animation = true
 page-turn = "curl"
 columns = 9
 cover-screen = false
+unfolded-layout = true
 
 [widgets]
 gaps-in = 1
@@ -34,5 +36,17 @@ monochrome = true
 [corners]
 scale = 0.5
 
+[status-bar]
+framed = true
+border-width = 0
+
+[navigation-bar]
+framed = true
+border-width = 0
+
+[terminal]
+text = 10
+splash = ["torus", "warp"]
+
 [gestures]
-swipe-down = "market-panel-phoenixbyrd-notification-center.owl"
+swipe-down = "market-panel-thefifedawg-reclight-transport.owl"

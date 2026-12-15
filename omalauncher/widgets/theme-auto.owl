@@ -1,0 +1,24 @@
+widget "theme-auto" {
+  size: 2x2
+  minSize: 2x1
+  meta { owl: 13; description: "Tap to toggle between snow (light) and snow-dark (black) themes; also syncs OpenCode theme mode."; version: "1.2.0"; license: "MIT"; category: "system" }
+
+  source st = cmd("grep -m1 '^theme = ' ~/.config/omalauncher/style/style.toml 2>/dev/null || true") every 2s
+
+  let dark = contains(st, "snow-dark")
+
+  onTap: run("/usr/local/bin/omalauncher-theme-sync toggle")
+
+  Row {
+    align: center
+    gap: 10
+    padding: 12
+    Text { text: dark ? "◐" : "○"; style: title; color: accent }
+    Column {
+      gap: 2
+      Text { text: "Theme"; style: muted }
+      Text { text: dark ? "Dark" : "Light"; style: body; bold: true; maxLines: 1 }
+      Text { text: "tap to switch"; style: small; color: muted; maxLines: 1 }
+    }
+  }
+}

@@ -4,7 +4,7 @@
 # at x, y (cells from the top left) and w, h wide and tall; without x and y it takes the first free spot.
 # A widget file left out stays where it is, and a new one goes by its own page:, order: and size:;
 # an app left out comes off home. An app is a package, "pkg/activity" (with "@profile" for a work
-# profile's), "linux:<desktop id>" or "owl:<file>".
+# profile's), "linux:<desktop id>", "owl:<file>" or "launcher:store", the app store.
 # A foldable's cover screen has pages of its own under [cover], as [[cover.page]]; without them it
 # starts from the pages above. With home.unfolded-layout, a Fold's inner screen has its own under
 # [unfolded] (its columns home.unfolded-columns), starting from the pages above side by side.
@@ -17,18 +17,24 @@ face = "market-face-monomcz-shell-page.owl"
 
 [[page]]
 tiles = [
-  { widget = "market-husseinelmotayam-alt-whatsapp-chats.owl", x = 0, y = 0, w = 4, h = 2 },
-  { widget = "market-derekross-bitcoin.owl", x = 4, y = 0, w = 5, h = 2 },
-  { widget = "agent-opencode.owl", x = 0, y = 2, w = 9, h = 4 },
-  { widget = "market-codebyahad-anime-list.owl", x = 0, y = 6, w = 4, h = 3 },
-  { widget = "market-paelsam-manga-stats.owl", x = 4, y = 6, w = 5, h = 3 },
-  { widget = "market-mindlosted-music-volume.owl", x = 0, y = 15, w = 9, h = 2 },
+  { widget = "terminal-mxo1ewfm.owl", x = 0, y = 0, w = 9, h = 12 },
+  { widget = "market-nyaadesu-tailscale.owl", x = 0, y = 14, w = 4, h = 1 },
+  { widget = "theme-auto.owl", x = 0, y = 15, w = 3, h = 2 },
+  { app = "com.github.android", x = 3, y = 15 },
+  { app = "org.schabi.newpipe", x = 4, y = 15 },
+  { app = "com.google.android.youtube", x = 5, y = 15 },
+  { app = "com.termux", x = 3, y = 16 },
+  { app = "com.anthropic.claude", x = 4, y = 16 },
+  { app = "com.openai.chatgpt", x = 5, y = 16 },
+  { app = "com.whatsapp", x = 6, y = 16 },
+  { app = "com.zhiliaoapp.musically", x = 7, y = 16 },
+  { app = "com.reddit.frontpage", x = 8, y = 16 },
 ]
 
 [[page]]
 tiles = [
-  { widget = "market-iosue-iulianus-loyalty-card.owl", x = 0, y = 0, w = 9, h = 3 },
-  { widget = "market-zukirugraphic-katakana.owl", x = 0, y = 3, w = 9, h = 6 },
-  { widget = "market-zukirugraphic-hiragana.owl", x = 0, y = 9, w = 9, h = 5 },
-  { widget = "market-nyaadesu-tailscale.owl", x = 0, y = 14, w = 9, h = 3 },
+  { widget = "market-gitlorcan-fullscan.owl", x = 0, y = 0, w = 9, h = 10 },
+  { widget = "market-iosue-iulianus-loyalty-card.owl", x = 0, y = 10, w = 9, h = 3 },
+  { widget = "market-zukirugraphic-katakana.owl", x = 0, y = 13, w = 4, h = 4 },
+  { widget = "market-zukirugraphic-hiragana.owl", x = 4, y = 13, w = 5, h = 4 },
 ]
