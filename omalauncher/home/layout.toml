@@ -16,25 +16,35 @@ columns = 9
 face = "market-face-monomcz-shell-page.owl"
 
 [[page]]
+face = "market-face-erickwendel-sky-net.owl"
+
+[[page]]
 tiles = [
   { widget = "terminal-mxo1ewfm.owl", x = 0, y = 0, w = 9, h = 12 },
-  { widget = "market-nyaadesu-tailscale.owl", x = 0, y = 14, w = 4, h = 1 },
-  { widget = "theme-auto.owl", x = 0, y = 15, w = 3, h = 2 },
-  { app = "com.github.android", x = 3, y = 15 },
-  { app = "org.schabi.newpipe", x = 4, y = 15 },
-  { app = "com.google.android.youtube", x = 5, y = 15 },
-  { app = "com.termux", x = 3, y = 16 },
+  { widget = "market-edevsiv-omazap.owl", x = 0, y = 12, w = 5, h = 3 },
+  { widget = "market-nyaadesu-tailscale.owl", x = 6, y = 12, w = 3, h = 3 },
+  { app = "shortcut:com.whatsapp/##217308416991291@lid", x = 5, y = 14 },
+  { app = "com.termux", x = 5, y = 15 },
+  { app = "com.github.android", x = 6, y = 15 },
+  { app = "org.schabi.newpipe", x = 7, y = 15 },
+  { app = "com.google.android.youtube", x = 8, y = 15 },
   { app = "com.anthropic.claude", x = 4, y = 16 },
   { app = "com.openai.chatgpt", x = 5, y = 16 },
-  { app = "com.whatsapp", x = 6, y = 16 },
+  { app = "com.reddit.frontpage", x = 6, y = 16 },
   { app = "com.zhiliaoapp.musically", x = 7, y = 16 },
-  { app = "com.reddit.frontpage", x = 8, y = 16 },
+  { widget = "theme-auto.owl", x = 8, y = 16, w = 1, h = 1 },
 ]
 
 [[page]]
 tiles = [
-  { widget = "market-gitlorcan-fullscan.owl", x = 0, y = 0, w = 9, h = 10 },
-  { widget = "market-iosue-iulianus-loyalty-card.owl", x = 0, y = 10, w = 9, h = 3 },
+  { widget = "market-theaaryanom-cve-sentinel.owl", x = 0, y = 0, w = 9, h = 17 },
+]
+
+[[page]]
+tiles = [
+  { widget = "market-gitlorcan-fullscan.owl", x = 0, y = 0, w = 9, h = 8 },
+  { widget = "market-iosue-iulianus-loyalty-card.owl", x = 0, y = 8, w = 9, h = 3 },
+  { widget = "market-w-m-hill-kanji-of-the-day.owl", x = 0, y = 11, w = 9, h = 2 },
   { widget = "market-zukirugraphic-katakana.owl", x = 0, y = 13, w = 4, h = 4 },
   { widget = "market-zukirugraphic-hiragana.owl", x = 4, y = 13, w = 5, h = 4 },
 ]
