@@ -1,0 +1,39 @@
+# Nested sway inside omalauncher's Wayland session.
+# Software-rendered (pixman): only shared-memory compositing works here.
+
+set $mod Mod4
+font pango:monospace 10
+
+# No Xwayland: the nested session has no dmabuf to give it.
+xwayland disable
+
+# No title bars: a black outline around each window.
+default_border pixel 2
+default_floating_border pixel 2
+client.focused          #000000 #000000 #ffffff #000000 #000000
+client.focused_inactive #000000 #000000 #888888 #000000 #000000
+client.unfocused        #000000 #000000 #888888 #000000 #000000
+client.urgent           #000000 #000000 #ff0000 #000000 #000000
+
+# A terminal so the desktop is usable right away.
+exec foot
+
+bindsym $mod+Return exec foot
+bindsym $mod+Shift+q kill
+bindsym $mod+Shift+e exit
+bindsym $mod+h focus left
+bindsym $mod+j focus down
+bindsym $mod+k focus up
+bindsym $mod+l focus right
+bindsym $mod+Shift+h move left
+bindsym $mod+Shift+j move down
+bindsym $mod+Shift+k move up
+bindsym $mod+Shift+l move right
+bindsym $mod+1 workspace 1
+bindsym $mod+2 workspace 2
+bindsym $mod+3 workspace 3
+bindsym $mod+4 workspace 4
+bindsym $mod+Shift+1 move container to workspace 1
+bindsym $mod+Shift+2 move container to workspace 2
+bindsym $mod+Shift+3 move container to workspace 3
+bindsym $mod+Shift+4 move container to workspace 4

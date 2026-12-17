@@ -5,15 +5,13 @@
 version = 1
 theme = "snow-dark"
 background = "black.jpg"
-font = "JetBrains Mono NL"
+font = "Adwaita Mono"
 
 [home]
-app-tiles = false
 recent-apps = false
 app-animation = true
 page-turn = "curl"
 columns = 9
-cover-screen = false
 unfolded-layout = true
 
 [widgets]
@@ -21,11 +19,11 @@ gaps-in = 1
 gaps-out = 1
 opacity = 1
 frost = true
-border-width = 0
+border-width = 1
 
 [screens]
+gaps-out = 2
 border-width = 1
-wrap = true
 
 [keybar]
 gaps-out = 3
@@ -38,15 +36,15 @@ scale = 0.5
 
 [status-bar]
 framed = true
-border-width = 0
+border-width = 1
 
 [navigation-bar]
 framed = true
-border-width = 0
+border-width = 1
 
 [terminal]
 text = 10
-splash = ["torus", "warp"]
+splash = ["ripples"]
 
 [gestures]
-swipe-down = "market-panel-thefifedawg-reclight-transport.owl"
+swipe-down = "status-deck.owl"

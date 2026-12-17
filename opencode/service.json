@@ -1,3 +1,7 @@
 {
-  "password": "LGpRusMVz_xLDTlxbNIGArkge5DPYpFG_r5fOehmoC4"
+  "remoteAccepted": true,
+  "password": "LGpRusMVz_xLDTlxbNIGArkge5DPYpFG_r5fOehmoC4",
+  "remote": {
+    "route": "a48ba58c16107a83"
+  }
 }

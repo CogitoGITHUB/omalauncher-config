@@ -1,0 +1,1 @@
+/root/.config/opencode/vendor/opencode-review/src/index.ts

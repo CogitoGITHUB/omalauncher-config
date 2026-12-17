@@ -1,0 +1,63 @@
+machine_id = "8eb2775c-50f1-4118-9e54-61e57daf876b"
+
+[dashboard]
+layout = [["gauges", "cpu", "memory", "storage"], ["clock", "media", "processes"], ["weather", "calendar", "status"]]
+preset = "overview"
+
+[dashboard.layers]
+
+[ui]
+ambient_exclude = []
+ambient_rotate_secs = 300
+battery_alert_pct = 20
+break_minutes = 5
+clock_24h = true
+clock_font = "minimal"
+clock_style = "braille"
+disk_alert_pct = 90
+focus_bell = true
+focus_layout = "classic"
+focus_minutes = 25
+fps = 30
+gauge_style = "arc"
+graph_style = "braille"
+long_break_minutes = 15
+meter_style = "braille"
+monitor_layout = "classic"
+motion_enabled = true
+motion_mode = "spin"
+motion_speed = 1.0
+mouse = true
+night_hours = ""
+notify = true
+obsidian_vault = "~"
+performance_mode = "normal"
+pinned_media_path = ""
+quiet_hours = ""
+refresh_rate = 0.5
+startup_mode = "monitor"
+style = "material"
+time_format = "24h"
+timezones = ["UTC", "America/New_York", "Asia/Tokyo"]
+visualizer = "bars"
+
+[widgets]
+agenda = true
+agents = true
+calendar = true
+clock = true
+cpu = true
+disk = true
+gpu = true
+matrix = true
+media = true
+memory = true
+music_viz = true
+network = true
+news = true
+news_feed = "https://news.ycombinator.com/rss"
+pinned_media = true
+processes = true
+tasks = true
+video = true
+weather = true
