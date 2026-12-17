@@ -21,6 +21,15 @@ that project's AGENTS.md.
 - Never turn on `sccache`/`mold` globally while warm target dirs exist: the wrapper and linker flags are part of cargo's fingerprint, so every cached artifact is invalidated and everything recompiles. Use them for fresh target dirs (new packages) only.
 - Install from pacman or prebuilt release binaries first; compile from source only when there is no package.
 
+## Agent tooling
+
+- Node v26 at /root/.local/share/mise/installs/node/lts; no Bun.
+- opencode v2.5.1 from mise; config in /root/.config/opencode (opencode.json plugins + mcp, AGENTS.md rules).
+- Installed plugins: dcp (compress), envsitter-guard, cc-safety-net, dir-tree-tui, skills-tui, update-notifier, agent-memory, handoff, simple-memory, deja (+ `deja` binary in /root/.local/bin), operator-memory, chisle, opencode-review (vendor/), snippets; lemma MCP (29 memory tools).
+- deja indexes past sessions of every agent on this machine; `deja_recall` before plans, `deja_blame` before editing, `deja_fix` after unfamiliar errors.
+- Reuse subagent sessions (`subagent` with a sessionID) instead of spawning new ones.
+- /root/.config is its own git repo (omalauncher-config): commit and push config changes there.
+
 ## Package manager
 
 - The single manifest is `runpm/manifests/console.run`.
