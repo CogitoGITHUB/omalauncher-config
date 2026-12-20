@@ -1,0 +1,30 @@
+widget "theme-auto" {
+  size: 2x1
+  minSize: 2x1
+  meta { owl: 13; description: "Switches between snow and snow-dark to follow Android's system dark mode."; version: "1.0.0"; license: "MIT"; category: "system" }
+
+  source m = android.modes
+
+  let dark = m.dark == true
+  let targetTheme = dark ? "snow-dark" : "snow"
+  let targetBg = dark ? "black.jpg" : "2-snow.jpg"
+
+  on m first {
+    run("sed -i 's/^theme = .*/theme = \"" + targetTheme + "\"/; s/^background = .*/background = \"" + targetBg + "\"/' ~/.config/omalauncher/style/style.toml")
+  }
+  on m {
+    run("sed -i 's/^theme = .*/theme = \"" + targetTheme + "\"/; s/^background = .*/background = \"" + targetBg + "\"/' ~/.config/omalauncher/style/style.toml")
+  }
+
+  Row {
+    align: center
+    gap: 8
+    padding: 10
+    Text { text: dark ? "◐" : "○"; style: title; color: accent }
+    Column {
+      gap: 2
+      Text { text: "Theme"; style: muted }
+      Text { text: dark ? "Dark (system)" : "Light (system)"; style: body; bold: true; maxLines: 1 }
+    }
+  }
+}

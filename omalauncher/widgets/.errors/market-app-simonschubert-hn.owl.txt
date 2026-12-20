@@ -1,0 +1,2 @@
+runtime: warning: 206:82: a value in this URL isn't put through enc(), so the store's review can't show where it goes: write ${enc(open)} (a number can go through int(n) or fixed(n, 4) instead; a path with / in it can't, so write its fixed parts out and enc() only the values between them)
+runtime: warning: 207:89: a value in this URL isn't put through enc(), so the store's review can't show where it goes: write ${enc(open)} (a number can go through int(n) or fixed(n, 4) instead; a path with / in it can't, so write its fixed parts out and enc() only the values between them)

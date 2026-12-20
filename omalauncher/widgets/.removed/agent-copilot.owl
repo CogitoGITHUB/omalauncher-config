@@ -1,0 +1,10 @@
+widget "copilot" {
+  size: 6x6
+  minSize: 3x4
+  padding: 0
+
+  meta { owl: 2; description: "GitHub Copilot in a terminal on the home screen" }
+
+  // Tap to type; tap outside or press Back to let go. When GitHub Copilot exits, the shell stays.
+  Terminal { command: 'cd ~ && copilot; exec bash' }
+}

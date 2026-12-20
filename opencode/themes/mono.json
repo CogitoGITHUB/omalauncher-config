@@ -2,11 +2,7 @@
   "$schema": "https://opencode.ai/theme.json",
   "base": {
     "categorical": [
-      "blue",
-      "purple",
-      "green",
-      "orange",
-      "red"
+      "neutral"
     ],
     "text": {
       "base": "$hue.neutral.100",
@@ -38,16 +34,16 @@
       },
       "feedback": {
         "error": {
-          "base": "$hue.red.400"
+          "base": "$hue.neutral.100"
         },
         "warning": {
           "base": "#b0b0b0"
         },
         "success": {
-          "base": "$hue.green.400"
+          "base": "$hue.neutral.300"
         },
         "info": {
-          "base": "$hue.blue.400"
+          "base": "$hue.neutral.200"
         }
       }
     },
@@ -69,7 +65,7 @@
           "base": "transparent"
         },
         "destructive": {
-          "base": "$hue.red.400"
+          "base": "$hue.neutral.400"
         }
       },
       "formfield": {
@@ -98,25 +94,25 @@
     },
     "diff": {
       "text": {
-        "added": "#b8b8b8",
-        "removed": "#5a5a5a",
+        "added": "#7ee787",
+        "removed": "#ffa198",
         "context": "#8c8c8c",
         "hunkHeader": "#8c8c8c"
       },
       "background": {
-        "added": "#2d2d2d",
-        "removed": "#272727",
+        "added": "#14261c",
+        "removed": "#2b1616",
         "context": "$hue.neutral.700"
       },
       "highlight": {
-        "added": "#cdcdcd",
-        "removed": "#848484"
+        "added": "#9ef0a8",
+        "removed": "#ffb8b0"
       },
       "lineNumber": {
         "text": "#8f8f8f",
         "background": {
-          "added": "#282828",
-          "removed": "#222222"
+          "added": "#1a3a28",
+          "removed": "#3a2020"
         }
       }
     },
@@ -254,25 +250,25 @@
     },
     "diff": {
       "text": {
-        "added": "#5f5f5f",
-        "removed": "#5a5a5a",
+        "added": "#116329",
+        "removed": "#82071e",
         "context": "#858585",
         "hunkHeader": "#858585"
       },
       "background": {
-        "added": "#e0e0e0",
-        "removed": "#dfdfdf",
+        "added": "#dafbe1",
+        "removed": "#ffebe9",
         "context": "$hue.neutral.700"
       },
       "highlight": {
-        "added": "#9a9a9a",
-        "removed": "#595959"
+        "added": "#1a7f37",
+        "removed": "#cf222e"
       },
       "lineNumber": {
         "text": "#595959",
         "background": {
-          "added": "#d0d0d0",
-          "removed": "#cfcfcf"
+          "added": "#aceebb",
+          "removed": "#ffcecb"
         }
       }
     },

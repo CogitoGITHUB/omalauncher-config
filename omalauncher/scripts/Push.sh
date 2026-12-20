@@ -1,5 +1,5 @@
 #!/bin/sh
-# push everything: subnet + .config, add all + commit + push
+# push EVERYTHING incl. ignored (excl. secrets/build targets): subnet + .config
 
 clear
 V_AHEAD=0; V_BEHIND=0; V_TRACKED_N=0; V_UNTRACKED_N=0; V_SKIPPED=0; V_UPSTREAM=""
@@ -72,8 +72,28 @@ show_repo() {
 push_everything() {
   label=$1; dir=$2
   msg="auto: commit all $(date +%F)"
-  echo "== $label: add all + commit + pull + push =="
+  echo "== $label: add EVERYTHING + commit + pull + push =="
+  echo "  staging all tracked + untracked + ignored (excl. secrets, target*/node_modules, sockets)..."
   git -C "$dir" add -A
+  git -C "$dir" add -f -A -- . \
+    ':(exclude)**/*secret*' ':(exclude)**/*token*' ':(exclude)**/*.key' ':(exclude)**/*.pem' \
+    ':(exclude)**/hosts.yml' ':(exclude)**/cookie' \
+    ':(exclude)**/target/**' ':(exclude)**/target-*/**' ':(exclude)**/node_modules/**' \
+    ':(exclude)**/*.sock' ':(exclude)**/*.sock.*' ':(exclude)**/*.pid' \
+    2>/dev/null || echo "  $label: force-add warning (some files skipped)"
+  big_list=$(mktemp)
+  git -C "$dir" diff --cached --name-only > "$big_list"
+  big_found=0
+  while IFS= read -r f; do
+    [ -f "$dir/$f" ] || continue
+    sz=$(stat -c %s "$dir/$f" 2>/dev/null || echo 0)
+    if [ "$sz" -gt 94371840 ]; then
+      echo "  TOO BIG for GitHub (>90MB): $f ($sz bytes)"
+      big_found=1
+    fi
+  done < "$big_list"
+  rm -f "$big_list"
+  [ "$big_found" -eq 1 ] && { echo "  $label: ABORT - big file(s) above would break push (left staged)"; return; }
   if git -C "$dir" diff --cached --quiet; then
     echo "  $label: nothing to commit"
   else
@@ -84,7 +104,7 @@ push_everything() {
   rc=$?
   echo "  $label pull exit: $rc"
   [ "$rc" -ne 0 ] && { echo "  $label: PULL FAILED (diverged?) - skipping push"; return; }
-  timeout 60 git -C "$dir" push
+  timeout 600 git -C "$dir" push
   echo "  $label push exit: $?"
 }
 

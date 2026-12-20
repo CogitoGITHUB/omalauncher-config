@@ -1,12 +1,13 @@
 {
   "$schema": "https://opencode.ai/v2/cli.json",
   "theme": {
-    "name": "opencode",
+    "name": "mono",
     "mode": "dark"
   },
   "animations": true,
   "session": {
     "thinking": "show",
+    "verbosity": "high",
     "permissions": "autoaccept",
     "grouping": "none"
   },
