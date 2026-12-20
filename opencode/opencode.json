@@ -3,9 +3,7 @@
   "theme": "system",
   "autoupdate": false,
   "instructions": [
-    "/root/.config/opencode/memory.md",
-    "/root/subnet/core/AGENTS.md",
-    "/root/subnet/core/ai-starting-point.md"
+    "/root/.config/opencode/memory.md"
   ],
   "compaction": {
     "auto": true,

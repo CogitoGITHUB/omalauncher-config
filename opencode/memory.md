@@ -20,6 +20,7 @@ that project's AGENTS.md.
 - Fast Rust tooling: `sccache` as `RUSTC_WRAPPER`, `mold`/`lld` as the linker, `cargo nextest` for tests, `bacon` for watch loops, `just` for task lines. Always prefer them over plain cargo.
 - Never turn on `sccache`/`mold` globally while warm target dirs exist: the wrapper and linker flags are part of cargo's fingerprint, so every cached artifact is invalidated and everything recompiles. Use them for fresh target dirs (new packages) only.
 - Install from pacman or prebuilt release binaries first; compile from source only when there is no package.
+- Long jobs (builds, pushes): tell the owner when one finishes with `omalauncher notify <title> [text]` - one precise, clear notification per finished job, never several at once.
 
 ## Agent tooling
 

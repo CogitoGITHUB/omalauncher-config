@@ -1,5 +1,6 @@
 [tools]
+copilot = "latest"
 node = "lts"
-"npm:@xai-official/grok" = "latest"
+"npm:@kilocode/cli" = "latest"
 opencode = "latest"
 pi = "latest"

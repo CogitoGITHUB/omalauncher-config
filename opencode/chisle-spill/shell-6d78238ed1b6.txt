@@ -1,0 +1,364 @@
+edition.workspace = true
+Diff in /root/subnet/core/console/console/crates/console-screen/src/command_runner.rs:1:
+[31m-use std::path::PathBuf;
+(B[m use std::io::{BufRead, BufReader, Read};
+[32m+use std::path::PathBuf;
+(B[m use std::process::{Child, Command, Stdio};
+ use std::sync::mpsc::{Receiver, Sender, TryRecvError, channel};
+ 
+Diff in /root/subnet/core/console/console/crates/console-screen/src/command_runner.rs:167:
+     std::thread::spawn(move || {
+         for chunk in BufReader::new(reader).split(10u8) {
+             let Ok(bytes) = chunk else { break };
+[31m-            let text = String::from_utf8_lossy(&bytes).replace("\t", "    ").replace("\r", "");
+(B[m[32m+            let text = String::from_utf8_lossy(&bytes)
+(B[m[32m+                .replace("\t", "    ")
+(B[m[32m+                .replace("\r", "");
+(B[m             if sender.send(strip_escapes(&text)).is_err() {
+                 break;
+             }
+Diff in /root/subnet/core/console/console/crates/console-screen/src/command_runner.rs:176:
+ }
+ 
+ pub fn spawn_job(mut command: Command) -> Result<RunningJob, String> {
+[31m-    command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+(B[m[32m+    command
+(B[m[32m+        .stdin(Stdio::null())
+(B[m[32m+        .stdout(Stdio::piped())
+(B[m[32m+        .stderr(Stdio::piped());
+(B[m     let mut child = command.spawn().map_err(|error| error.to_string())?;
+     let (sender, receiver) = channel();
+     if let Some(stream) = child.stdout.take() {
+Diff in /root/subnet/core/console/console/crates/console-screen/src/command_runner.rs:186:
+         pump_rows(Box::new(stream), sender.clone());
+     }
+     drop(sender);
+[31m-    Ok(RunningJob { child, receiver, status: None, quiet_polls: 0, exit: None, last_space: false, master: None, alt: Default::default(), pending: Default::default() })
+(B[m[32m+    Ok(RunningJob {
+(B[m[32m+        child,
+(B[m[32m+        receiver,
+(B[m[32m+        status: None,
+(B[m[32m+        quiet_polls: 0,
+(B[m[32m+        exit: None,
+(B[m[32m+        last_space: false,
+(B[m[32m+        master: None,
+(B[m[32m+        alt: Default::default(),
+(B[m[32m+        pending: Default::default(),
+(B[m[32m+    })
+(B[m }
+ 
+ pub fn start_line(line: &str) -> Result<RunningJob, String> {
+Diff in /root/subnet/core/console/console/crates/console-screen/src/command_runner.rs:193:
+     let binary = shell_binary();
+     let mut command = Command::new(&binary);
+     command.arg("--no-config-file").arg("-c").arg(line);
+[31m-    spawn_pty_job(command).map_err(|error| format!("could not start {}: {}", binary.display(), error))
+(B[m[32m+    spawn_pty_job(command)
+(B[m[32m+        .map_err(|error| format!("could not start {}: {}", binary.display(), error))
+(B[m }
+ 
+[31m-
+(B[m static FULLSCREEN_LINE: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+ 
+[31m-
+(B[m pub fn request_fullscreen(line: &str) {
+     if let Ok(mut slot) = FULLSCREEN_LINE.lock() {
+         *slot = Some(line.to_string());
+Diff in /root/subnet/core/console/console/crates/console-screen/src/command_runner.rs:206:
+     }
+ }
+ 
+[31m-static JUMP_REQUEST: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false); pub fn request_jump() { JUMP_REQUEST.store(true, std::sync::atomic::Ordering::Relaxed); } pub fn take_jump() -> bool { JUMP_REQUEST.swap(false, std::sync::atomic::Ordering::Relaxed) } pub fn pick_directory() -> Option<String> { let out = Command::new(self_bin()).arg("finder").arg("zoxide").stdin(std::process::Stdio::inherit()).stderr(std::process::Stdio::inherit()).stdout(std::process::Stdio::piped()).output().ok()?; let path = String::from_utf8_lossy(&out.stdout).trim().to_string(); if !out.status.success() || path.is_empty() { return None; } std::env::set_current_dir(&path).ok()?; Some(path) } fn jump_bin() -> String { String::from("directory-jump") } pub fn add_current_dir() -> String { let cwd = match std::env::current_dir() { Ok(c) => c, Err(e) => return format!("add failed: {e}") }; match Command::new(jump_bin()).arg("add").arg(&cwd).status() { Ok(s) if s.success() => format!("added {}", cwd.display()), _ => String::from("zoxide add failed") } } pub fn try_cd(line: &str) -> Option<String> { let mut parts = line.split_whitespace(); if parts.next()? != "cd" { return None; } let rest: Vec<&str> = parts.collect(); let target = rest.join(" "); let home = std::env::var("HOME").unwrap_or_default(); let expanded = if target.is_empty() || target == "~" { home.clone() } else if let Some(r) = target.strip_prefix("~/") { format!("{home}/{r}") } else { target.clone() }; if std::path::Path::new(&expanded).is_dir() { return Some(match std::env::set_current_dir(&expanded) { Ok(_) => format!("cd {expanded}"), Err(e) => format!("cd failed: {e}") }); } let out = Command::new(jump_bin()).arg("query").args(&rest).output().ok()?; let path = String::from_utf8_lossy(&out.stdout).trim().to_string(); if out.status.success() && !path.is_empty() && std::env::set_current_dir(&path).is_ok() { Some(format!("z {path}")) } else { Some(format!("cd: no match for {target}")) } } static THEME_REQUEST: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+(B[m[31m-pub fn request_theme_picker() { THEME_REQUEST.store(true, std::sync::atomic::Ordering::Relaxed); }
+(B[m[31m-pub fn take_theme_picker() -> bool { THEME_REQUEST.swap(false, std::sync::atomic::Ordering::Relaxed) }
+(B[m[32m+static JUMP_REQUEST: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+(B[m[32m+pub fn request_jump() {
+(B[m[32m+    JUMP_REQUEST.store(true, std::sync::atomic::Ordering::Relaxed);
+(B[m[32m+}
+(B[m[32m+pub fn take_jump() -> bool {
+(B[m[32m+    JUMP_REQUEST.swap(false, std::sync::atomic::Ordering::Relaxed)
+(B[m[32m+}
+(B[m[32m+pub fn pick_directory() -> Option<String> {
+(B[m[32m+    let out = Command::new(self_bin())
+(B[m[32m+        .arg("finder")
+(B[m[32m+        .arg("zoxide")
+(B[m[32m+        .stdin(std::process::Stdio::inherit())
+(B[m[32m+        .stderr(std::process::Stdio::inherit())
+(B[m[32m+        .stdout(std::process::Stdio::piped())
+(B[m[32m+        .output()
+(B[m[32m+        .ok()?;
+(B[m[32m+    let path = String::from_utf8_lossy(&out.stdout).trim().to_string();
+(B[m[32m+    if !out.status.success() || path.is_empty() {
+(B[m[32m+        return None;
+(B[m[32m+    }
+(B[m[32m+    std::env::set_current_dir(&path).ok()?;
+(B[m[32m+    Some(path)
+(B[m[32m+}
+(B[m[32m+fn jump_bin() -> String {
+(B[m[32m+    String::from("directory-jump")
+(B[m[32m+}
+(B[m[32m+pub fn add_current_dir() -> String {
+(B[m[32m+    let cwd = match std::env::current_dir() {
+(B[m[32m+        Ok(c) => c,
+(B[m[32m+        Err(e) => return format!("add failed: {e}"),
+(B[m[32m+    };
+(B[m[32m+    match Command::new(jump_bin()).arg("add").arg(&cwd).status() {
+(B[m[32m+        Ok(s) if s.success() => format!("added {}", cwd.display()),
+(B[m[32m+        _ => String::from("zoxide add failed"),
+(B[m[32m+    }
+(B[m[32m+}
+(B[m[32m+pub fn try_cd(line: &str) -> Option<String> {
+(B[m[32m+    let mut parts = line.split_whitespace();
+(B[m[32m+    if parts.next()? != "cd" {
+(B[m[32m+        return None;
+(B[m[32m+    }
+(B[m[32m+    let rest: Vec<&str> = parts.collect();
+(B[m[32m+    let target = rest.join(" ");
+(B[m[32m+    let home = std::env::var("HOME").unwrap_or_default();
+(B[m[32m+    let expanded = if target.is_empty() || target == "~" {
+(B[m[32m+        home.clone()
+(B[m[32m+    } else if let Some(r) = target.strip_prefix("~/") {
+(B[m[32m+        format!("{home}/{r}")
+(B[m[32m+    } else {
+(B[m[32m+        target.clone()
+(B[m[32m+    };
+(B[m[32m+    if std::path::Path::new(&expanded).is_dir() {
+(B[m[32m+        return Some(match std::env::set_current_dir(&expanded) {
+(B[m[32m+            Ok(_) => format!("cd {expanded}"),
+(B[m[32m+            Err(e) => format!("cd failed: {e}"),
+(B[m[32m+        });
+(B[m[32m+    }
+(B[m[32m+    let out = Command::new(jump_bin())
+(B[m[32m+        .arg("query")
+(B[m[32m+        .args(&rest)
+(B[m[32m+        .output()
+(B[m[32m+        .ok()?;
+(B[m[32m+    let path = String::from_utf8_lossy(&out.stdout).trim().to_string();
+(B[m[32m+    if out.status.success() && !path.is_empty() && std::env::set_current_dir(&path).is_ok() {
+(B[m[32m+        Some(format!("z {path}"))
+(B[m[32m+    } else {
+(B[m[32m+        Some(format!("cd: no match for {target}"))
+(B[m[32m+    }
+(B[m[32m+}
+(B[m[32m+static THEME_REQUEST: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+(B[m[32m+pub fn request_theme_picker() {
+(B[m[32m+    THEME_REQUEST.store(true, std::sync::atomic::Ordering::Relaxed);
+(B[m[32m+}
+(B[m[32m+pub fn take_theme_picker() -> bool {
+(B[m[32m+    THEME_REQUEST.swap(false, std::sync::atomic::Ordering::Relaxed)
+(B[m[32m+}
+(B[m pub fn open_website() -> String {
+     let url = "http://127.0.0.1:8080";
+     let candidates: &[(&str, &[&str])] = &[
+Diff in /root/subnet/core/console/console/crates/console-screen/src/command_runner.rs:232:
+     }
+     format!("open in browser: {}", url)
+ }
+[31m-pub fn pick_style() { let _ = Command::new(self_bin()).arg("finder").arg("run-styles").stdin(std::process::Stdio::inherit()).stderr(std::process::Stdio::inherit()).stdout(std::process::Stdio::piped()).output(); crate::theme::reload(); }
+(B[m[32m+pub fn pick_style() {
+(B[m[32m+    let _ = Command::new(self_bin())
+(B[m[32m+        .arg("finder")
+(B[m[32m+        .arg("run-styles")
+(B[m[32m+        .stdin(std::process::Stdio::inherit())
+(B[m[32m+        .stderr(std::process::Stdio::inherit())
+(B[m[32m+        .stdout(std::process::Stdio::piped())
+(B[m[32m+        .output();
+(B[m[32m+    crate::theme::reload();
+(B[m[32m+}
+(B[m pub fn take_fullscreen() -> Option<String> {
+     FULLSCREEN_LINE.lock().ok().and_then(|mut slot| slot.take())
+ }
+Diff in /root/subnet/core/console/console/crates/console-screen/src/command_runner.rs:253:
+         Ok(path) => path,
+         Err(_) => return false,
+     };
+[31m-    Command::new(&me).arg("screen")
+(B[m[32m+    Command::new(&me)
+(B[m[32m+        .arg("screen")
+(B[m         .env("CONSOLE_IN_MULTIPLEXER", "1")
+         .env("CONSOLE_PANE_PROGRAM", &me)
+         .status()
+Diff in /root/subnet/core/console/console/crates/console-screen/src/command_runner.rs:260:
+         .is_ok()
+ }
+[31m-pub fn dev_flag_path() -> String { format!("{}/.local/state/console/dev-mode", std::env::var("HOME").unwrap_or_default()) }
+(B[m[31m-pub fn dev_mode_active() -> bool { std::path::Path::new(&dev_flag_path()).exists() }
+(B[m[32m+pub fn dev_flag_path() -> String {
+(B[m[32m+    format!(
+(B[m[32m+        "{}/.local/state/console/dev-mode",
+(B[m[32m+        std::env::var("HOME").unwrap_or_default()
+(B[m[32m+    )
+(B[m[32m+}
+(B[m[32m+pub fn dev_mode_active() -> bool {
+(B[m[32m+    std::path::Path::new(&dev_flag_path()).exists()
+(B[m[32m+}
+(B[m fn run_detached(args: &str) -> bool {
+     let home = std::env::var("HOME").unwrap_or_default();
+     let _ = std::fs::create_dir_all(format!("{home}/.local/state/console"));
+Diff in /root/subnet/core/console/console/crates/console-screen/src/command_runner.rs:267:
+[31m-    let line = format!("setsid {home}/.local/share/pm/prefix/console-entry/current/bin/console-entry {args} >> {home}/.local/state/console/devmode.log 2>&1 < /dev/null &");
+(B[m[31m-    Command::new("sh").arg("-c").arg(line).status().map(|s| s.success()).unwrap_or(false)
+(B[m[32m+    let line = format!(
+(B[m[32m+        "setsid {home}/.local/share/pm/prefix/console-entry/current/bin/console-entry {args} >> {home}/.local/state/console/devmode.log 2>&1 < /dev/null &"
+(B[m[32m+    );
+(B[m[32m+    Command::new("sh")
+(B[m[32m+        .arg("-c")
+(B[m[32m+        .arg(line)
+(B[m[32m+        .status()
+(B[m[32m+        .map(|s| s.success())
+(B[m[32m+        .unwrap_or(false)
+(B[m }
+ pub fn dev_mode_toggle() -> String {
+     let was = dev_mode_active();
+Diff in /root/subnet/core/console/console/crates/console-screen/src/command_runner.rs:272:
+     if run_detached("devmode toggle") {
+[31m-        if was { String::from("dev mode off: building everything changed, see devmode.log") } else { String::from("dev mode on") }
+(B[m[31m-    } else { String::from("dev mode: could not start console-entry") }
+(B[m[32m+        if was {
+(B[m[32m+            String::from("dev mode off: building everything changed, see devmode.log")
+(B[m[32m+        } else {
+(B[m[32m+            String::from("dev mode on")
+(B[m[32m+        }
+(B[m[32m+    } else {
+(B[m[32m+        String::from("dev mode: could not start console-entry")
+(B[m[32m+    }
+(B[m }
+ pub fn dev_build_all() -> String {
+[31m-    if run_detached("update") { String::from("building everything changed through the pm, see devmode.log") } else { String::from("build: could not start console-entry") }
+(B[m[32m+    if run_detached("update") {
+(B[m[32m+        String::from("building everything changed through the pm, see devmode.log")
+(B[m[32m+    } else {
+(B[m[32m+        String::from("build: could not start console-entry")
+(B[m[32m+    }
+(B[m }
+ 
+ fn has_alt(bytes: &[u8]) -> bool {
+Diff in /root/subnet/core/console/console/crates/console-screen/src/command_runner.rs:281:
+[31m-    let marks: [&[u8]; 3] =
+(B[m[31m-        [b"\x1b[?1049h", b"\x1b[?1047h", b"\x1b[?47h"];
+(B[m[31m-    marks.iter().any(|m| bytes.windows(m.len()).any(|w| w == *m))
+(B[m[32m+    let marks: [&[u8]; 3] = [b"\x1b[?1049h", b"\x1b[?1047h", b"\x1b[?47h"];
+(B[m[32m+    marks
+(B[m[32m+        .iter()
+(B[m[32m+        .any(|m| bytes.windows(m.len()).any(|w| w == *m))
+(B[m }
+ 
+ fn set_size(fd: i32, cols: u16, rows: u16) {
+Diff in /root/subnet/core/console/console/crates/console-screen/src/command_runner.rs:318:
+     }
+ }
+ 
+[31m-
+(B[m fn pump_pty(
+     mut reader: std::fs::File,
+     sender: Sender<String>,
+Diff in /root/subnet/core/console/console/crates/console-screen/src/command_runner.rs:342:
+             unsafe { libc::tcgetattr(fd, &mut t) == 0 && t.c_lflag & libc::ICANON == 0 }
+         };
+         loop {
+[31m-            let mut p = libc::pollfd { fd, events: libc::POLLIN, revents: 0 };
+(B[m[32m+            let mut p = libc::pollfd {
+(B[m[32m+                fd,
+(B[m[32m+                events: libc::POLLIN,
+(B[m[32m+                revents: 0,
+(B[m[32m+            };
+(B[m             let ready = unsafe { libc::poll(&mut p, 1, 100) };
+             if ready > 0 {
+                 let n = match reader.read(&mut buf) {
+Diff in /root/subnet/core/console/console/crates/console-screen/src/command_runner.rs:366:
+                     }
+                 }
+             } else {
+[31m-                let stalled = !acc.is_empty()
+(B[m[31m-                    && last.elapsed() > std::time::Duration::from_millis(500);
+(B[m[32m+                let stalled =
+(B[m[32m+                    !acc.is_empty() && last.elapsed() > std::time::Duration::from_millis(500);
+(B[m                 if stalled || raw_mode() {
+                     park(&acc);
+                     return;
+Diff in /root/subnet/core/console/console/crates/console-screen/src/command_runner.rs:431:
+ pub fn run_passthrough(job: &mut RunningJob) -> i32 {
+     use std::io::Write;
+     use std::os::fd::AsRawFd;
+[31m-    let Some(master) = job.master.as_ref().and_then(|m| m.try_clone().ok())
+(B[m[31m-    else {
+(B[m[32m+    let Some(master) = job.master.as_ref().and_then(|m| m.try_clone().ok()) else {
+(B[m         return -1;
+     };
+     let _ = crossterm::terminal::enable_raw_mode();
+Diff in /root/subnet/core/console/console/crates/console-screen/src/command_runner.rs:456:
+     }
+     let mut writer = master;
+     let code = loop {
+[31m-        let mut fds = libc::pollfd { fd: 0, events: libc::POLLIN, revents: 0 };
+(B[m[32m+        let mut fds = libc::pollfd {
+(B[m[32m+            fd: 0,
+(B[m[32m+            events: libc::POLLIN,
+(B[m[32m+            revents: 0,
+(B[m[32m+        };
+(B[m         let ready = unsafe { libc::poll(&mut fds, 1, 40) };
+         if ready > 0 && fds.revents & libc::POLLIN != 0 {
+             let mut buf = [0u8; 1024];
+Diff in /root/subnet/core/console/console/crates/console-screen/src/command_runner.rs:463:
+[31m-            let n = unsafe {
+(B[m[31m-                libc::read(0, buf.as_mut_ptr() as *mut libc::c_void, buf.len())
+(B[m[31m-            };
+(B[m[32m+            let n = unsafe { libc::read(0, buf.as_mut_ptr() as *mut libc::c_void, buf.len()) };
+(B[m             if n > 0 {
+                 let _ = writer.write_all(&buf[..n as usize]);
+             }
+Diff in /root/subnet/core/console/console/crates/console-screen/src/command_runner.rs:484:
+     code
+ }
+ 
+[31m-
+(B[m impl RunningJob {
+     pub fn write_input(&mut self, bytes: &[u8]) {
+         use std::io::Write;
+Diff in /root/subnet/core/console/console/crates/console-screen/src/command_runner.rs:515:
+     if LAST.swap(on, Ordering::Relaxed) == on {
+         return;
+     }
+[31m-    let bytes: &[u8] = if on { b"\x1b]7703;1\x07" } else { b"\x1b]7703;0\x07" };
+(B[m[32m+    let bytes: &[u8] = if on {
+(B[m[32m+        b"\x1b]7703;1\x07"
+(B[m[32m+    } else {
+(B[m[32m+        b"\x1b]7703;0\x07"
+(B[m[32m+    };
+(B[m     let mut out = std::io::stdout();
+     let _ = out.write_all(bytes);
+     let _ = out.flush();
+Diff in /root/subnet/core/console/console/crates/console-screen/src/command_runner.rs:538:
+ }
+ 
+ pub fn try_theme(line: &str) -> Option<String> {
+[31m-    if line.trim() == "run-style" { request_theme_picker(); return Some(String::from("theme picker")); }
+(B[m[32m+    if line.trim() == "run-style" {
+(B[m[32m+        request_theme_picker();
+(B[m[32m+        return Some(String::from("theme picker"));
+(B[m[32m+    }
+(B[m     let mut it = line.split_whitespace();
+     if it.next()? != "run-style" {
+         return None;
+Diff in /root/subnet/core/console/console/crates/console-screen/src/command_runner.rs:560:
+             return Some(names.join(" "));
+         }
+     };
+[31m-    let ok = !name.is_empty() && name.bytes().all(|b|
+(B[m[31m-        b.is_ascii_alphanumeric() || b == 45 || b == 95);
+(B[m[32m+    let ok = !name.is_empty()
+(B[m[32m+        && name
+(B[m[32m+            .bytes()
+(B[m[32m+            .all(|b| b.is_ascii_alphanumeric() || b == 45 || b == 95);
+(B[m     if !ok || !dir.join(format!("{}.theme", name)).is_file() {
+         return Some(format!("run-style: unknown theme {}", name));
+     }
+Diff in /root/subnet/core/console/console/crates/console-screen/src/command_runner.rs:582:
+     let _ = out.write_all(b"\x1b]7704;e\x07");
+     let _ = out.flush();
+ }
+[31m-pub fn self_bin() -> std::path::PathBuf { std::env::current_exe().unwrap_or_else(|_| std::path::PathBuf::from("console")) }
+(B[m[32m+pub fn self_bin() -> std::path::PathBuf {
+(B[m[32m+    std::env::current_exe().unwrap_or_else(|_| std::path::PathBuf::from("console"))
+(B[m[32m+}
+(B[m 

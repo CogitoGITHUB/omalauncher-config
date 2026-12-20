@@ -39,6 +39,7 @@ Ecosystem root: `/root/subnet/core`. Every path below is relative to it.
 - `just`: task lines in a `justfile` per tree instead of retyping long commands.
 - `cargo-nextest`, `cargo-watch`, `cargo-mutants`, `cargo-llvm-cov`, `cargo-audit`, `cargo-deny`, `cargo-udeps`, `cargo-hack`, `cargo-semver-checks` for the rest.
 - Install from pacman or prebuilt release binaries first; compile from source only when there is no package.
+- When a long build or push finishes, notify the owner: `omalauncher notify <title> [text]` - one precise message per job, never several at once.
 
 ## Pitfalls seen
 
