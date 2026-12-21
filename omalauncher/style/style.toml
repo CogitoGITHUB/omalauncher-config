@@ -3,30 +3,36 @@
 # Changes show on the phone within a second; errors.txt says what was ignored.
 
 version = 1
-theme = "snow-dark"
-background = "black.jpg"
+theme = "monochrome-light"
+background = "2-snow.jpg"
+wallpaper = "wallpaper-horizon.owl"
 font = "Adwaita Mono"
 
 [home]
+app-tiles = false
 recent-apps = false
 app-animation = true
+empty-page-left = false
+empty-page-right = false
+parallax = false
 page-turn = "curl"
 columns = 9
+cover-screen = false
 unfolded-layout = true
 
 [widgets]
 gaps-in = 1
 gaps-out = 1
-opacity = 1
-frost = true
+opacity = 0
 border-width = 1
 
 [screens]
-gaps-out = 2
+gaps-out = 0
 border-width = 1
 
 [keybar]
-gaps-out = 3
+gaps-out = 1
+border-width = 1
 
 [icons]
 monochrome = true
@@ -35,17 +41,19 @@ monochrome = true
 scale = 0.5
 
 [status-bar]
-framed = true
+shown = false
 border-width = 1
 
 [navigation-bar]
-framed = true
 border-width = 1
 
 [terminal]
 text = 10
 keyboard-suggestions = false
-splash = ["ripples"]
+splash = ["warp"]
+
+[window]
+keyboard-button = false
 
 [gestures]
 swipe-down = "status-deck.owl"
