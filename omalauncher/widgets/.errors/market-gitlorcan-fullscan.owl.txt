@@ -1,1 +1,2 @@
 runtime: drawing takes 4.2 ms per frame; animating at half rate
+runtime: newsP0: match() and matchAll() take too long in all in one update; match fewer or shorter texts

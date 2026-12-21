@@ -1,1 +1,0 @@
-runtime: warning: runs `ollama`, which isn't installed; add its package to requires { pacman: [...] }

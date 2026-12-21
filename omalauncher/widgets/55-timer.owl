@@ -5,7 +5,7 @@ widget "timer" {
   minSize: 6x3
   padding: 10
   background: surface
-  meta { owl: 23; description: "Countdown timer. Tap the tile (or its settings button) to open full screen: name it, pick or type a duration, choose beep/buzz/notify intervals and toggles, start/pause/resume/reset, or repeat: pick a duration (1m included), tap repeat, and it restarts and beeps every cycle on its own until reset. Beeps and buzzes every minute (or 5/10), stronger at 5-minute marks and at 1 minute left, with a notification at those big marks and at the end, so time is tracked without looking at the phone."; version: "1.2.0"; license: "MIT"; category: "utility" }
+  meta { owl: 23; description: "Countdown timer. Tap the tile (or its settings button) to open full screen: name it, switch the duration unit between min and sec with the min/sec buttons at the start of the duration line, pick or type a duration in that unit, choose beep/buzz/notify intervals and toggles, start/pause/resume/reset, or repeat: pick a duration (1m included), tap repeat, and it restarts and beeps every cycle on its own until reset. Beeps and buzzes every minute (or 5/10), stronger at 5-minute marks and at 1 minute left, with a notification at those big marks and at the end, so time is tracked without looking at the phone."; version: "1.3.0"; license: "MIT"; category: "utility" }
   onTap: screen()
 
   source now = clock every 1s
@@ -15,6 +15,7 @@ widget "timer" {
   state nextAt = 0 persist
   state pausedLeft = 0 persist
   state lengthSec = 30 * 60 persist
+  state unitSec = false persist
   state intervalMin = 1 persist
   state beepOn = true persist
   state buzzOn = true persist
@@ -84,11 +85,19 @@ widget "timer" {
     }
   }
 
-  component Preset(m) {
+  component Preset(v, label) {
     Button {
-      text: "${m}m"
-      color: lengthSec == m * 60 ? #ff0000 : muted
-      onTap: { lengthSec = m * 60; endsAt = 0; pausedLeft = 0; nextAt = 0; startedAt = 0; lastMsg = "${m} min set" }
+      text: label
+      color: lengthSec == v ? #ff0000 : muted
+      onTap: { lengthSec = v; endsAt = 0; pausedLeft = 0; nextAt = 0; startedAt = 0; lastMsg = "${label} set" }
+    }
+  }
+
+  component UnitBtn(isSec, label) {
+    Button {
+      text: label
+      color: unitSec == isSec ? #ff0000 : muted
+      onTap: { unitSec = isSec; haptic("light") }
     }
   }
 
@@ -185,21 +194,34 @@ widget "timer" {
     Column {
       gap: 8
       Text { text: "duration"; style: label; color: muted }
+      Row {
+        gap: 6
+        UnitBtn { isSec: false; label: "min" }
+        UnitBtn { isSec: true; label: "sec" }
+      }
       Flow {
         gap: 6
-        for p in [1, 5, 10, 15, 25, 30, 45, 60, 90, 120] {
-          Preset { m: p }
+        for p in unitSec ? [5, 10, 15, 20, 30, 45, 60, 90, 120] : [60, 300, 600, 900, 1500, 1800, 2700, 3600, 5400, 7200] {
+          Preset { v: p; label: unitSec ? "${p}s" : "${floor(p / 60)}m" }
         }
       }
       Input {
-        placeholder: "custom minutes, e.g. 90"
+        placeholder: unitSec ? "custom seconds, e.g. 45" : "custom minutes, e.g. 90"
         clear: true
-        onSubmit: { let m = clamp(int(value), 1, 480); if m > 0 { lengthSec = m * 60; endsAt = 0; pausedLeft = 0; nextAt = 0; startedAt = 0; lastMsg = "${m} min set" } }
+        onSubmit: {
+          if unitSec {
+            let s = clamp(int(value), 1, 3600)
+            if s > 0 { lengthSec = s; endsAt = 0; pausedLeft = 0; nextAt = 0; startedAt = 0; lastMsg = "${s}s set" }
+          } else {
+            let m = clamp(int(value), 1, 480)
+            if m > 0 { lengthSec = m * 60; endsAt = 0; pausedLeft = 0; nextAt = 0; startedAt = 0; lastMsg = "${m} min set" }
+          }
+        }
       }
       Row {
         gap: 6
-        Button { text: "-1m"; color: muted; onTap: { if !active { lengthSec = clamp(lengthSec - 60, 60, 28800); lastMsg = "" } } }
-        Button { text: "+1m"; color: muted; onTap: { if !active { lengthSec = clamp(lengthSec + 60, 60, 28800); lastMsg = "" } } }
+        Button { text: unitSec ? "-1s" : "-1m"; color: muted; onTap: { if !active { lengthSec = clamp(lengthSec - (unitSec ? 1 : 60), unitSec ? 1 : 60, unitSec ? 3600 : 28800); lastMsg = "" } } }
+        Button { text: unitSec ? "+1s" : "+1m"; color: muted; onTap: { if !active { lengthSec = clamp(lengthSec + (unitSec ? 1 : 60), unitSec ? 1 : 60, unitSec ? 3600 : 28800); lastMsg = "" } } }
       }
     }
   }
@@ -257,8 +279,8 @@ widget "timer" {
         }
         Flow {
           gap: 6
-          for p in [1, 5, 10, 15, 30, 60] {
-            Preset { m: p }
+          for p in unitSec ? [10, 20, 30, 45, 60, 90] : [60, 300, 600, 900, 1800, 3600] {
+            Preset { v: p; label: unitSec ? "${p}s" : "${floor(p / 60)}m" }
           }
         }
       }
