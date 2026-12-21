@@ -1,0 +1,1 @@
+runtime: drawing takes 6.1 ms per frame; animating at half rate
