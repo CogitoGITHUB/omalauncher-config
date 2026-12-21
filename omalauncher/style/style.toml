@@ -3,9 +3,9 @@
 # Changes show on the phone within a second; errors.txt says what was ignored.
 
 version = 1
-theme = "monochrome-light"
-background = "2-snow.jpg"
-wallpaper = "wallpaper-horizon.owl"
+theme = "monochrome-dark"
+background = "black.jpg"
+wallpaper = "wallpaper-jellyfish.owl"
 font = "Adwaita Mono"
 
 [home]
@@ -14,9 +14,9 @@ recent-apps = false
 app-animation = true
 empty-page-left = false
 empty-page-right = false
-home-page = 3
 parallax = false
 page-turn = "curl"
+home-page = 3
 columns = 9
 cover-screen = false
 unfolded-layout = true
