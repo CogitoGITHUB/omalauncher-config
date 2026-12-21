@@ -1,37 +1,14 @@
 widget "theme-auto" {
   size: 1x1
   minSize: 1x1
-  meta { owl: 13; description: "Tap to toggle monochrome-dark/monochrome-light everywhere at once: the launcher theme, OpenCode's CLI theme and the console style engine active theme (all three use the same theme name). Picking a theme in launcher Settings, in the OpenCode CLI theme picker, or in the console style picker syncs the other two by dark/light mode, as soon as the change lands — no timer. Synced by dark/light mode where a name has no match."; version: "1.7.0"; license: "MIT"; category: "system" }
+  meta { owl: 13; description: "Tap to toggle monochrome-dark/monochrome-light everywhere at once: the launcher theme, OpenCode's CLI theme and the console style engine active theme (all three use the same theme name). Picking a theme in the console picker also applies it to the launcher and OpenCode. Action-based only: no timers, no polling, no file watching. A change made in launcher Settings or the OpenCode picker is picked up on the next tap."; version: "1.8.0"; license: "MIT"; category: "system" }
 
-  // file() sources: the launcher re-reads instantly when a file changes.
-  // No polling, no `every`, nothing runs on a timer.
-  source st = file("~/.config/omalauncher/style/style.toml")
-  source cli = file("~/.config/opencode/cli.json") json
-  // The style engine dir is pointed to by ~/.config/run/style-dir; this is
-  // the active file it names now. The console picker also calls the sync
-  // script itself on Enter, so sync does not depend on this path alone.
-  source ca = file("/root/subnet/core/console/styles/active")
+  state isDark = false persist
 
-  let dark = contains(st, "monochrome-dark") || contains(st, "snow-dark")
-
-  on st {
-    if contains(value, "dark") { run("/usr/local/bin/omalauncher-theme-sync from dark launcher") }
-    if contains(value, "light") || (contains(value, "snow") && !contains(value, "dark")) { run("/usr/local/bin/omalauncher-theme-sync from light launcher") }
+  onTap: {
+    run("/usr/local/bin/omalauncher-theme-sync toggle")
+    isDark = !isDark
   }
-
-  on cli {
-    let m = value.theme.mode
-    if m == "dark" || m == "light" { run("/usr/local/bin/omalauncher-theme-sync from ${m} cli") }
-  }
-
-  on ca {
-    if value != null && value != "" {
-      let m = contains(value, "light") ? "light" : "dark"
-      run("/usr/local/bin/omalauncher-theme-sync from ${m} console")
-    }
-  }
-
-  onTap: run("/usr/local/bin/omalauncher-theme-sync toggle")
 
   Box {
     fill: true
@@ -41,7 +18,7 @@ widget "theme-auto" {
     border: 1
     borderColor: alpha(foreground, 0.25)
     Text {
-      text: weatherIcon(113, dark)
+      text: weatherIcon(113, isDark)
       font: icon
       fontSize: 20
       color: accent
