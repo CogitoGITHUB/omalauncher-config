@@ -1,7 +1,7 @@
 panel "status deck" {
   // A TUI-style deck for swiping down on home: clock, date, weather, battery,
   // the phone's controls and this Linux system's state.
-  meta { owl: 19; description: "A terminal-style deck: clock, weather, battery, controls, console session and system info"; version: "1.1"; license: "MIT"; category: "system" }
+  meta { owl: 19; description: "A terminal-style deck: clock, weather, battery, controls, console session and system info"; version: "1.2"; license: "MIT"; category: "system" }
   opacity: 0.97
   keyboard: false
 
@@ -27,10 +27,10 @@ panel "status deck" {
   source sty = cmd("cat /root/subnet/core/console/styles/active") every 1m
   source dev = cmd("test -f ~/.local/state/console/dev-mode && echo on || echo off") every 10s
 
-  let ink = "#000000"
-  let faint = "#6e6e6e"
+  let ink = foreground
+  let faint = muted
   let alert = "#dc2828"
-  let paper = "#ffffff"
+  let paper = background
 
   let memTotal = num(words(mem)[0])
   let memUsed = num(words(mem)[1])
@@ -104,7 +104,7 @@ panel "status deck" {
       padding: [8, 12]
       background: paper
       border: 1
-      borderColor: faint
+      borderColor: foreground
       radius: 0
       Heading { title: "clock" }
       Row {
@@ -124,7 +124,7 @@ panel "status deck" {
       padding: [8, 12]
       background: paper
       border: 1
-      borderColor: faint
+      borderColor: foreground
       radius: 0
       Row {
         fill: width
@@ -143,7 +143,7 @@ panel "status deck" {
       padding: [8, 12]
       background: paper
       border: 1
-      borderColor: faint
+      borderColor: foreground
       radius: 0
       Heading { title: "battery" }
       Meter { label: "charge"; pct: batPct; tint: batTint }
@@ -163,7 +163,7 @@ panel "status deck" {
       padding: [8, 12]
       background: paper
       border: 1
-      borderColor: faint
+      borderColor: foreground
       radius: 0
       Heading { title: "controls" }
       Row {
@@ -201,7 +201,7 @@ panel "status deck" {
       padding: [8, 12]
       background: paper
       border: 1
-      borderColor: faint
+      borderColor: foreground
       radius: 0
       Heading { title: "now" }
       Row {
@@ -234,7 +234,7 @@ panel "status deck" {
       padding: [8, 12]
       background: paper
       border: 1
-      borderColor: faint
+      borderColor: foreground
       radius: 0
       Heading { title: "system" }
       Row {
@@ -261,7 +261,7 @@ panel "status deck" {
       padding: [8, 12]
       background: paper
       border: 1
-      borderColor: faint
+      borderColor: foreground
       radius: 0
       Heading { title: "subnet session" }
       Row {
