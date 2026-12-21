@@ -1,0 +1,314 @@
+widget "timer" {
+  page: 1
+  order: 5
+  size: 9x3
+  minSize: 6x3
+  padding: 10
+  background: surface
+  meta { owl: 23; description: "Countdown timer. Tap the tile (or its settings button) to open full screen: name it, pick or type a duration, choose beep/buzz/notify intervals and toggles, start/pause/resume/reset, or repeat: pick a duration (1m included), tap repeat, and it restarts and beeps every cycle on its own until reset. Beeps and buzzes every minute (or 5/10), stronger at 5-minute marks and at 1 minute left, with a notification at those big marks and at the end, so time is tracked without looking at the phone."; version: "1.2.0"; license: "MIT"; category: "utility" }
+  onTap: screen()
+
+  source now = clock every 1s
+
+  state endsAt = 0 persist
+  state startedAt = 0 persist
+  state nextAt = 0 persist
+  state pausedLeft = 0 persist
+  state lengthSec = 30 * 60 persist
+  state intervalMin = 1 persist
+  state beepOn = true persist
+  state buzzOn = true persist
+  state alertOn = true persist
+  state warnOn = true persist
+  state repeatOn = false persist
+  state timerName = "timer" persist
+  state doneCount = 0 persist
+  state totalDoneSec = 0 persist
+  state lastMsg = "" persist
+
+  let beepUrl = "https://actions.google.com/sounds/v1/alarms/beep_short.ogg"
+  let intervalSec = intervalMin * 60
+  let running = endsAt > now
+  let active = endsAt > 0
+  let leftRaw = endsAt > 0 ? endsAt - now : pausedLeft > 0 ? pausedLeft : lengthSec
+  let left = max(leftRaw ?? lengthSec, 0)
+  let elapsed = clamp(lengthSec - left, 0, lengthSec)
+  let frac = lengthSec > 0 ? clamp(left / lengthSec, 0, 1) : 0
+  let clockText = left >= 3600 ? "${floor(left / 3600)}:${pad(floor(left % 3600 / 60), 2, "0")}:${pad(left % 60, 2, "0")}" : "${pad(floor(left / 60), 2, "0")}:${pad(left % 60, 2, "0")}"
+  let status = running ? "ends ${fmtTime(endsAt, "HH:mm")} · ${fmtDuration(elapsed)} gone${repeatOn ? " · repeats" : ""} — time flies" : pausedLeft > 0 ? "paused · ${fmtDuration(left)} left${repeatOn ? " · repeats" : ""}" : lastMsg != "" ? lastMsg : "ready · ${fmtDuration(lengthSec)}"
+  let warnText = warnOn ? " · big at 5m + 1m left" : " · big at 5m"
+  let nextText = running && nextAt > 0 ? "next alert ${fmtTime(nextAt, "HH:mm")}" : intervalMin > 0 ? "beep every ${intervalMin}m${warnText}" : warnOn ? "beeps off · warning at 1m left" : "alerts off except the end"
+  let btnLabel = running ? "pause" : pausedLeft > 0 ? "resume" : "start"
+
+  at nextAt {
+    let r = endsAt - nextAt
+    if endsAt > 0 {
+      if r <= 0 {
+        doneCount = doneCount + 1
+        totalDoneSec = totalDoneSec + lengthSec
+        if beepOn { sound(beepUrl) }
+        if buzzOn { haptic("strong") }
+        if alertOn { notify("${timerName} done", "${fmtDuration(lengthSec)} are up — time flies") }
+        if repeatOn {
+          lastMsg = "time's up — repeating · ${doneCount} done"
+          endsAt = now + lengthSec
+          startedAt = now
+          nextAt = intervalSec > 0 ? min(now + intervalSec, (warnOn && lengthSec > 60) ? endsAt - 60 : endsAt) : (warnOn && lengthSec > 60) ? endsAt - 60 : endsAt
+        } else {
+          lastMsg = "time's up — ${fmtDuration(lengthSec)} done"
+          endsAt = 0
+          nextAt = 0
+          startedAt = 0
+        }
+      } else {
+        let el = lengthSec - r
+        let big = r == 60 || r % 300 == 0 || el % 300 == 0
+        lastMsg = big ? "${fmtDuration(r)} left · ${fmtDuration(el)} gone — time flies" : "${fmtDuration(r)} left"
+        if beepOn { sound(beepUrl) }
+        if buzzOn { haptic(big ? "strong" : "medium") }
+        if alertOn && big { notify(timerName, "${fmtDuration(r)} left — time flies") }
+        let step = intervalSec > 0 ? intervalSec : r
+        let cand = nextAt + step
+        let warn = warnOn ? endsAt - 60 : cand
+        nextAt = warn > nextAt && warn < cand ? warn : cand < endsAt ? cand : endsAt
+      }
+    }
+  }
+
+  component Dial(fr, label, live) {
+    Box {
+      size: 112
+      align: center
+      Ring { size: 112; thickness: 8; value: fr; color: live ? accent : muted; animate value: tween(900ms, "linear") }
+      Text { text: label; style: title; align: center }
+    }
+  }
+
+  component Preset(m) {
+    Button {
+      text: "${m}m"
+      color: lengthSec == m * 60 ? #ff0000 : muted
+      onTap: { lengthSec = m * 60; endsAt = 0; pausedLeft = 0; nextAt = 0; startedAt = 0; lastMsg = "${m} min set" }
+    }
+  }
+
+  component Toggle(which, lit, label) {
+    Text {
+      spans: [lit ? "● " : "○ ", label]
+      style: small
+      color: lit ? #ff0000 : muted
+      padding: [8, 4]
+      radius: 3 * corners
+      background: lit ? alpha(#ff0000, 0.15) : alpha(muted, 0.15)
+      onTap: {
+        haptic("light")
+        if which == "beep" { beepOn = !beepOn }
+        if which == "buzz" { buzzOn = !buzzOn }
+        if which == "alert" { alertOn = !alertOn }
+        if which == "warn" { warnOn = !warnOn }
+        if which == "repeat" { repeatOn = !repeatOn }
+      }
+    }
+  }
+
+  component IntervalBtn(m, label) {
+    Button {
+      text: label
+      color: intervalMin == m ? #ff0000 : muted
+      onTap: {
+        intervalMin = m
+        if endsAt > 0 {
+          let r = max(endsAt - now, 0)
+          let isec = m * 60
+          let mult = isec > 0 ? floor((r - 1) / isec) * isec : 0
+          let cp = max(mult, warnOn && r > 60 ? 60 : 0)
+          nextAt = endsAt - cp
+        }
+      }
+    }
+  }
+
+  component ControlBtns() {
+    Row {
+      gap: 6
+      Button {
+        text: btnLabel
+        onTap: {
+          if running {
+            pausedLeft = left
+            endsAt = 0
+            nextAt = 0
+          } else if pausedLeft > 0 {
+            let r = pausedLeft
+            let mult = intervalSec > 0 ? floor((r - 1) / intervalSec) * intervalSec : 0
+            let cp = max(mult, warnOn && r > 60 ? 60 : 0)
+            endsAt = now + r
+            pausedLeft = 0
+            nextAt = endsAt - cp
+          } else {
+            endsAt = now + lengthSec
+            startedAt = now
+            nextAt = intervalSec > 0 ? min(now + intervalSec, (warnOn && lengthSec > 60) ? endsAt - 60 : endsAt) : (warnOn && lengthSec > 60) ? endsAt - 60 : endsAt
+          }
+        }
+      }
+      Button {
+        text: repeatOn ? "repeat on" : "repeat"
+        color: repeatOn ? #ff0000 : muted
+        onTap: {
+          if repeatOn {
+            repeatOn = false
+          } else {
+            repeatOn = true
+            if !running {
+              endsAt = now + lengthSec
+              startedAt = now
+              pausedLeft = 0
+              nextAt = intervalSec > 0 ? min(now + intervalSec, (warnOn && lengthSec > 60) ? endsAt - 60 : endsAt) : (warnOn && lengthSec > 60) ? endsAt - 60 : endsAt
+            }
+          }
+        }
+      }
+      Button {
+        text: "reset"
+        color: muted
+        onTap: { endsAt = 0; pausedLeft = 0; nextAt = 0; startedAt = 0; repeatOn = false; lastMsg = "ready · ${fmtDuration(lengthSec)}" }
+      }
+    }
+  }
+
+  component OpenBtn() {
+    Button { text: "⛶ settings"; onTap: screen() }
+  }
+
+  component DurationControls() {
+    Column {
+      gap: 8
+      Text { text: "duration"; style: label; color: muted }
+      Flow {
+        gap: 6
+        for p in [1, 5, 10, 15, 25, 30, 45, 60, 90, 120] {
+          Preset { m: p }
+        }
+      }
+      Input {
+        placeholder: "custom minutes, e.g. 90"
+        clear: true
+        onSubmit: { let m = clamp(int(value), 1, 480); if m > 0 { lengthSec = m * 60; endsAt = 0; pausedLeft = 0; nextAt = 0; startedAt = 0; lastMsg = "${m} min set" } }
+      }
+      Row {
+        gap: 6
+        Button { text: "-1m"; color: muted; onTap: { if !active { lengthSec = clamp(lengthSec - 60, 60, 28800); lastMsg = "" } } }
+        Button { text: "+1m"; color: muted; onTap: { if !active { lengthSec = clamp(lengthSec + 60, 60, 28800); lastMsg = "" } } }
+      }
+    }
+  }
+
+  component IntervalControls() {
+    Column {
+      gap: 8
+      Text { text: "beep every"; style: label; color: muted }
+      Row {
+        gap: 6
+        IntervalBtn { m: 0; label: "off" }
+        IntervalBtn { m: 1; label: "1m" }
+        IntervalBtn { m: 5; label: "5m" }
+        IntervalBtn { m: 10; label: "10m" }
+      }
+    }
+  }
+
+  component AlertControls() {
+    Column {
+      gap: 8
+      Text { text: "alerts"; style: label; color: muted }
+      Flow {
+        gap: 6
+        Toggle { which: "beep"; lit: beepOn; label: "beep" }
+        Toggle { which: "buzz"; lit: buzzOn; label: "buzz" }
+        Toggle { which: "alert"; lit: alertOn; label: "notify 5m+" }
+        Toggle { which: "warn"; lit: warnOn; label: "warn at 1m left" }
+        Toggle { which: "repeat"; lit: repeatOn; label: "repeat" }
+      }
+    }
+  }
+
+  Column {
+    gap: 6
+    Row {
+      gap: 12
+      align: center
+      Dial { fr: frac; label: clockText; live: running }
+      Column {
+        gap: 6
+        weight: 1
+        justify: center
+        Row {
+          gap: 8
+          Text { text: timerName; style: label; color: muted }
+          Text { text: status; style: small; color: running ? foreground : muted; weight: 1; align: end }
+        }
+        Progress { value: elapsed; max: lengthSec; color: running ? accent : muted; animate value: tween(900ms, "linear") }
+        Row {
+          gap: 6
+          ControlBtns { }
+          Spacer { weight: 1 }
+          OpenBtn { }
+        }
+        Flow {
+          gap: 6
+          for p in [1, 5, 10, 15, 30, 60] {
+            Preset { m: p }
+          }
+        }
+      }
+    }
+    Row {
+      gap: 6
+      Toggle { which: "beep"; lit: beepOn; label: "beep" }
+      Toggle { which: "buzz"; lit: buzzOn; label: "buzz" }
+      Toggle { which: "alert"; lit: alertOn; label: "notify 5m+" }
+      Toggle { which: "repeat"; lit: repeatOn; label: "repeat" }
+      Spacer { weight: 1 }
+      Text { text: nextText; style: small; color: muted }
+    }
+  }
+
+  screen {
+    title: timerName
+    Column {
+      scroll: true
+      padding: 16
+      gap: 12
+      Text { text: clockText; style: huge; align: center }
+      Text { text: status; style: body; color: muted; align: center }
+      Text { text: nextText; style: small; color: muted; align: center }
+      Progress { value: elapsed; max: lengthSec; color: running ? accent : muted }
+      Row {
+        gap: 6
+        justify: center
+        ControlBtns { }
+      }
+      Text { text: "completed ${doneCount} · ${fmtDuration(totalDoneSec)} focused — time flies"; style: small; color: muted; align: center }
+      Column {
+        gap: 8
+        Text { text: "name"; style: label; color: muted }
+        Input {
+          placeholder: "timer name, e.g. focus"
+          clear: true
+          onSubmit: { let n = trim(value); if len(n) > 0 { timerName = n } }
+        }
+      }
+      DurationControls { }
+      IntervalControls { }
+      AlertControls { }
+      Text {
+        text: "Tap the tile or its settings button to open this screen. Every interval: a beep and a buzz. At 5-minute marks, at 1 minute left, and at the end: a stronger buzz and a notification. Notifications are the alert that reaches you with the screen off. A beep from a timer trigger only sounds while this screen is open; vibration follows your touch-feedback setting."
+        style: small
+        color: muted
+        maxLines: 8
+      }
+      Button { text: "close"; onTap: close() }
+    }
+  }
+}
