@@ -1,13 +1,26 @@
 widget "theme-auto" {
   size: 1x1
   minSize: 1x1
-  meta { owl: 13; description: "Tap to toggle monochrome-dark/monochrome-light everywhere at once: the launcher theme, OpenCode's CLI theme and the console style engine active theme (all three use the same theme name). Picking a theme in the console picker also applies it to the launcher and OpenCode. Action-based only: no timers, no polling, no file watching. A change made in launcher Settings or the OpenCode picker is picked up on the next tap."; version: "1.8.0"; license: "MIT"; category: "system" }
+  meta { owl: 13; description: "Follows Android's dark/light automatic: when the system dark theme flips, launcher theme, OpenCode's CLI theme and the console style engine active theme switch together (all three use the same theme name, monochrome-dark/monochrome-light). Tap toggles the same three locally; picking a theme in the console picker also applies it to the launcher and OpenCode. Android lets a launcher read its dark mode but not switch it, so this widget follows the system automatic instead of setting it (a tap overrides locally until Android flips again). No timers and no polling: the sync script runs only on the tap, on the console pick, or when Android's dark mode changes."; version: "1.9.0"; license: "MIT"; category: "system" }
+
+  source modes = android.modes
 
   state isDark = false persist
 
   onTap: {
     run("/usr/local/bin/omalauncher-theme-sync toggle")
     isDark = !isDark
+  }
+
+  on modes {
+    if (value.dark != old.dark) {
+      if (value.dark) {
+        run("/usr/local/bin/omalauncher-theme-sync dark")
+      } else {
+        run("/usr/local/bin/omalauncher-theme-sync light")
+      }
+      isDark = value.dark
+    }
   }
 
   Box {
