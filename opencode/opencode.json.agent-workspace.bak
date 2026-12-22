@@ -34,7 +34,11 @@
   "mcp": {
     "lemma": {
       "type": "local",
-      "command": ["npx", "-y", "lemma-mcp@latest"],
+      "command": [
+        "npx",
+        "-y",
+        "lemma-mcp@latest"
+      ],
       "enabled": true
     },
     "servers": {
@@ -43,5 +47,6 @@
         "url": "https://www.opendock.net/api/mcp"
       }
     }
-  }
+  },
+  "model": "opencode/muse-ember-1.1-free"
 }

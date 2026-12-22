@@ -1,2 +1,3 @@
 runtime: warning: runs `claude`, which isn't installed; add its package to requires { pacman: [...] }
 runtime: warning: runs `codex`, which isn't installed; add its package to requires { pacman: [...] }
+runtime: runs: timed out after 10s; add `timeout 30s` to the source if it needs longer

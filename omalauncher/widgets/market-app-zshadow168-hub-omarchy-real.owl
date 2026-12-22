@@ -175,7 +175,11 @@ fi
   [ -n "$new" ] && hyprctl output remove "$new" >/dev/null 2>&1 || true
 ) >/dev/null 2>&1 </dev/null &
 
-exec "$PREFIX/bin/Hyprland" --i-am-really-stupid \
+# The chosen Omarchy tree may ship no compositor (or none may be installed);
+# fall back to the system Hyprland, which still gives a working nested desktop.
+HYPRLAND_BIN=$PREFIX/bin/Hyprland
+[ -x "$HYPRLAND_BIN" ] || HYPRLAND_BIN=$(command -v Hyprland || true)
+exec "$HYPRLAND_BIN" --i-am-really-stupid \
   -c "$APP/etc/hypr/hyprland.lua" "$@"
 OMARCHY_REAL_SESSION_EOF
     cat > "$APP/input-refresh.sh" <<'OMARCHY_REAL_INPUT_REFRESH_EOF'

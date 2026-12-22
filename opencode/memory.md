@@ -34,5 +34,5 @@ that project's AGENTS.md.
 ## Package manager
 
 - The single manifest is `runpm/manifests/console.run`.
-- `subnet-pm` lives in `runpm/package-manager`; the install UI is `runpm` (ratatui).
-- Known bug: a local source's vault pin is reused, so source edits do not change the input hash and journal steps are skipped (stale work copy). Needs the pin refreshed on tree change.
+- `runpm` is the one PM binary: the ratatui UI plus the engine linked in from `runpm/package-manager` (one workspace, one package, one install; the old separate `subnet-pm` package is gone).
+- Local source pins are content hashes of the tree: `store/local-source-pin.rs` must emit a 40-hex git id, because `Source::new` silently drops anything else (`is_git_id`). A 16-hex hash left the spec Local with an empty pin, so every apply skipped as unchanged (fixed 2026-12-21 with `hex40`).
