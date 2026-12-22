@@ -32,3 +32,4 @@ omalauncher/widgets/examples/
 # misc
 *.tmp
 pulse/cookie
+google-chrome-for-testing-headless/
