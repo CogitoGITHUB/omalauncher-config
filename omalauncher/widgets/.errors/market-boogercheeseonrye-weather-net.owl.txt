@@ -1,1 +1,2 @@
 runtime: drawing takes 5.3 ms per frame; animating at half rate
+runtime: gwx: request failed: timeout
