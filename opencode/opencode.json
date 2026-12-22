@@ -41,6 +41,15 @@
       ],
       "enabled": true
     },
+    "orchestrator": {
+      "type": "local",
+      "command": [
+        "/root/.local/share/state/prefix/console-orchestrator/current/bin/console-orchestrator",
+        "mcp",
+        "serve"
+      ],
+      "enabled": true
+    },
     "servers": {
       "opendock": {
         "type": "remote",
