@@ -57,5 +57,19 @@
       }
     }
   },
+  "provider": {
+    "ollama": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "Ollama",
+      "options": {
+        "baseURL": "http://127.0.0.1:11434/v1"
+      },
+      "models": {
+        "smollm2:135m": {
+          "name": "smollm2 135m"
+        }
+      }
+    }
+  },
   "model": "opencode/subq-savant-1.4-free"
 }
