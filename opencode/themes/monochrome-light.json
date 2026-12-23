@@ -230,17 +230,37 @@
         "800": "#e6e6e6",
         "900": "#fafafa"
       },
-      "accent": "$hue.gray",
-      "interactive": "$hue.gray",
+      "accent": {
+        "100": "#000000",
+        "200": "#000000",
+        "300": "#000000",
+        "400": "#000000",
+        "500": "#000000",
+        "600": "#000000",
+        "700": "#000000",
+        "800": "#000000",
+        "900": "#000000"
+      },
+      "interactive": "$hue.accent",
       "neutral": "$hue.gray"
     },
     "text": {
       "feedback": {
         "warning": {
-          "base": "#949494"
+          "base": "$text.base"
+        },
+        "error": {
+          "base": "$text.base"
+        },
+        "success": {
+          "base": "$text.base"
+        },
+        "info": {
+          "base": "$text.base"
         }
       },
-      "base": "$hue.neutral.100"
+      "base": "#000000",
+      "muted": "$text.base"
     },
     "border": {
       "base": "#b8b8b8"
