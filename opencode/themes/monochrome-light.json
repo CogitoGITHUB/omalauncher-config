@@ -260,10 +260,15 @@
         }
       },
       "base": "#000000",
-      "muted": "$text.base"
+      "muted": "$text.base",
+      "action": {
+        "destructive": {
+          "base": "#000000"
+        }
+      }
     },
     "border": {
-      "base": "#b8b8b8"
+      "base": "#000000"
     },
     "scrollbar": {
       "base": "#a0a0a0"
@@ -278,7 +283,7 @@
       "background": {
         "added": "#dafbe1",
         "removed": "#ffebe9",
-        "context": "$hue.neutral.700"
+        "context": "#ffffff"
       },
       "highlight": {
         "added": "#1a7f37",
@@ -321,22 +326,63 @@
     },
     "@dialog": {
       "background": {
-        "base": "$hue.neutral.800",
+        "base": "#ffffff",
         "raised": {
-          "high": "$hue.neutral.700"
+          "high": "#ffffff"
         },
         "action": {
           "primary": {
-            "$hovered": "$hue.neutral.600"
+            "$hovered": "#ffffff"
           },
           "secondary": {
-            "$hovered": "$hue.neutral.600"
+            "$hovered": "#ffffff"
           }
+        }
+      },
+      "@footer": {
+        "text": {
+          "muted": "$text.muted"
         }
       }
     },
     "background": {
-      "base": "$hue.neutral.900"
+      "base": "#ffffff",
+      "raised": {
+        "base": "#ffffff",
+        "high": "#ffffff",
+        "max": "#ffffff"
+      },
+      "action": {
+        "primary": {
+          "base": "transparent",
+          "$hovered": "#ffffff",
+          "$focused": "#ffffff",
+          "$selected": "transparent"
+        },
+        "secondary": {
+          "base": "transparent"
+        },
+        "destructive": {
+          "base": "#ffffff"
+        }
+      },
+      "formfield": {
+        "base": "$background.base"
+      },
+      "feedback": {
+        "error": {
+          "base": "$background.base"
+        },
+        "warning": {
+          "base": "$background.base"
+        },
+        "success": {
+          "base": "$background.base"
+        },
+        "info": {
+          "base": "$background.base"
+        }
+      }
     }
   },
   "dark": {

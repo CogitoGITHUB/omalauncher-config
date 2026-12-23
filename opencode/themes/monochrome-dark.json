@@ -417,10 +417,80 @@
         "info": {
           "base": "$text.base"
         }
+      },
+      "action": {
+        "destructive": {
+          "base": "#ffffff"
+        }
       }
     },
     "background": {
-      "base": "$hue.neutral.900"
+      "base": "#000000",
+      "raised": {
+        "base": "#000000",
+        "high": "#000000",
+        "max": "#000000"
+      },
+      "action": {
+        "primary": {
+          "base": "transparent",
+          "$hovered": "#000000",
+          "$focused": "#000000",
+          "$selected": "transparent"
+        },
+        "secondary": {
+          "base": "transparent"
+        },
+        "destructive": {
+          "base": "#000000"
+        }
+      },
+      "formfield": {
+        "base": "$background.base"
+      },
+      "feedback": {
+        "error": {
+          "base": "$background.base"
+        },
+        "warning": {
+          "base": "$background.base"
+        },
+        "success": {
+          "base": "$background.base"
+        },
+        "info": {
+          "base": "$background.base"
+        }
+      }
+    },
+    "border": {
+      "base": "#ffffff"
+    },
+    "@dialog": {
+      "background": {
+        "base": "#000000",
+        "raised": {
+          "high": "#000000"
+        },
+        "action": {
+          "primary": {
+            "$hovered": "#000000"
+          },
+          "secondary": {
+            "$hovered": "#000000"
+          }
+        }
+      },
+      "@footer": {
+        "text": {
+          "muted": "$text.muted"
+        }
+      }
+    },
+    "diff": {
+      "background": {
+        "context": "#000000"
+      }
     }
   }
 }
