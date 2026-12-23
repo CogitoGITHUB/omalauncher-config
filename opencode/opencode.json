@@ -22,7 +22,6 @@
     "opencode-handoff",
     "@knikolov/opencode-plugin-simple-memory",
     "opencode-deja",
-    "cc-safety-net@latest",
     "@aerovato/operator-opencode-v2@latest",
     "opencode-snippets",
     "opencode-opendock",
@@ -67,6 +66,9 @@
       "models": {
         "smollm2:135m": {
           "name": "smollm2 135m"
+        },
+        "qwen3:0.6b": {
+          "name": "qwen3 0.6b"
         }
       }
     }
