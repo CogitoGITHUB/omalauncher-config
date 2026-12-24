@@ -17,7 +17,6 @@ tiles = [
   { widget = "market-kurai021-md-notes.owl", x = 0, y = 0, w = 4, h = 5 },
   { widget = "market-gitlorcan-fullscan.owl", x = 5, y = 0, w = 4, h = 3 },
   { widget = "market-cbarland-spreedy.owl", x = 5, y = 3, w = 4, h = 2 },
-  { widget = "market-yoshkin-code-lexicon.owl", x = 0, y = 5, w = 2, h = 2 },
   { widget = "theme-auto.owl", x = 2, y = 5, w = 1, h = 1 },
   { widget = "market-salmun-nister-sunswitch.owl", x = 3, y = 5, w = 1, h = 1 },
 ]
