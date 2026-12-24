@@ -1,5 +1,4 @@
 [tools]
 copilot = "latest"
 node = "lts"
-"npm:@kilocode/cli" = "latest"
 opencode = "latest"

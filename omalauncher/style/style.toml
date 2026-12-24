@@ -5,7 +5,6 @@
 version = 1
 theme = "monochrome-light"
 background = "2-snow.jpg"
-font = "Adwaita Mono"
 
 [home]
 app-tiles = false
@@ -22,13 +21,9 @@ columns = 9
 gaps-in = 0
 gaps-out = 0
 opacity = 1
-frost = true
-border-width = 1
 
 [screens]
-gaps-out = 0
-border-width = 1
-wrap = true
+gaps-out = 2
 
 [keybar]
 gaps-out = 2

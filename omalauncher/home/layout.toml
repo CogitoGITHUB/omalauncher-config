@@ -14,11 +14,7 @@ columns = 9
 
 [[page]]
 tiles = [
-  { widget = "market-kurai021-md-notes.owl", x = 0, y = 0, w = 4, h = 5 },
-  { widget = "market-gitlorcan-fullscan.owl", x = 5, y = 0, w = 4, h = 3 },
-  { widget = "market-cbarland-spreedy.owl", x = 5, y = 3, w = 4, h = 2 },
-  { widget = "theme-auto.owl", x = 2, y = 5, w = 1, h = 1 },
-  { widget = "market-salmun-nister-sunswitch.owl", x = 3, y = 5, w = 1, h = 1 },
+  { widget = "market-gitlorcan-fullscan.owl", x = 0, y = 0, w = 9, h = 7 },
 ]
 
 [[page]]
@@ -26,10 +22,3 @@ face = "market-face-omm687-agent-workspace.owl"
 
 [[page]]
 face = "subnet-home.owl"
-
-[[page]]
-tiles = [
-  { widget = "market-w-m-hill-kanji-of-the-day.owl", x = 0, y = 0, w = 9, h = 3 },
-  { widget = "market-zukirugraphic-hiragana.owl", x = 0, y = 3, w = 9, h = 7 },
-  { widget = "market-zukirugraphic-katakana.owl", x = 0, y = 10, w = 9, h = 7 },
-]

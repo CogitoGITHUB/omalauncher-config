@@ -2,7 +2,7 @@ face "Subnet Home" {
   // The day's curious news, tech news and the week's best reads, set as an old newspaper: a New York
   // daily, a Paris daily, Seoul's 申報 (1872) or Tokyo's 東京日日新聞 (1872). The WORKTREES menu at the
   // foot picks the paper and its language (New York English, Paris French, Seoul Korean, Tokyo Japanese) and the news section.
-  meta { owl: 23; description: "Curious and tech set as an old newspaper: New York, Paris, Seoul or Tokyo, in English, French, Korean or Japanese"; version: "5.50"; license: "MIT"; category: "news" }
+  meta { owl: 23; description: "Curious and tech set as an old newspaper: New York, Paris, Seoul or Tokyo, in English, French, Korean or Japanese"; version: "5.55"; license: "MIT"; category: "news" }
   page: 0
   edge: true
 
@@ -47,9 +47,6 @@ face "Subnet Home" {
   let archCard = join(archFields + [""], "\n")
   source archQr = cmd("printf %s ${sh(archCard)} | qrencode -t ASCII -l M -m 4 -o - | awk \"{o=\\\"\\\"; for(i=1;i<=length(\\\$0);i+=2){c=substr(\\\$0,i,1); o=o (c==\\\"#\\\" ? \\\"d\\\" : \\\".\\\")} print o}\"") every 1h
   // The subnet console's session, for the paper's self advertisement.
-  source srv = cmd("pgrep -f '[c]onsole-server' >/dev/null && echo up || echo down") every 10s
-  source sty = cmd("cat /root/subnet/subnet-engine/engine-console/settings-tui/styles/active") every 1m
-  source dev = cmd("test -f ~/.local/state/console/dev-mode && echo on || echo off") every 10s
   // Every language's three sections come live from that language's own feeds, fetched side by side.
   // oddities and tech. Sad stories are left out of the curious ones.
   source news = cmd("""
@@ -247,8 +244,6 @@ face "Subnet Home" {
   // Jumping the page to an item: a city tap sets it to 0 (the head), a press resets it to -1.
   state top = -1
   // The last touch on the foot of the page, to tell a swipe up there from a plain scroll.
-  state touchY = 0
-  state touchFrom = 0
   // What the page shows under the masthead, picked from the worktrees menu: the news, or a worktree like the game deals.
   state mode = "news" persist
   state wmenu = false
@@ -258,6 +253,7 @@ face "Subnet Home" {
   state cveF = "" persist
   // How many articles / games / CVE records the page exposes at once.
   state showN3 = 20 persist
+  state pvN = 3 persist
   state scSort = "name" persist
   state scAdding = false
   state scPending = ""
@@ -1155,7 +1151,7 @@ face "Subnet Home" {
       fill: width
       padding: [12, 7]
       maxLines: 1
-      onTap: { mode = m; wmenu = false; top = 0 }
+      onTap: { mode = m; wmenu = false; top = 0; screen() }
     }
   }
 
@@ -1198,7 +1194,7 @@ face "Subnet Home" {
       fill: width
       padding: [26, 6]
       maxLines: 1
-      onTap: { mode = "news"; tabD = i; wmenu = false; wsub = ""; top = 0 }
+      onTap: { mode = "news"; tabD = i; wmenu = false; wsub = ""; top = 0; screen() }
     }
   }
 
@@ -1225,7 +1221,7 @@ face "Subnet Home" {
       padding: [26, 6]
       Text { text: T.exposed; font: bodyB; fontSize: 13; color: ink; maxLines: 1 }
       Spacer { weight: 1 }
-      Text { text: "-"; font: bodyB; fontSize: 14; color: ink; border: 1; borderColor: ink; radius: 10; padding: [10, 3]; maxLines: 1; onTap: showN3 = max(showN3 - 5, 20) }
+      Text { text: "-"; font: bodyB; fontSize: 14; color: ink; border: 1; borderColor: ink; radius: 10; padding: [10, 3]; maxLines: 1; onTap: showN3 = max(showN3 - 5, 5) }
       Text { text: showN3; font: bodyB; fontSize: 14; color: rubric; padding: [6, 2]; maxLines: 1 }
       Text { text: "+"; font: bodyB; fontSize: 14; color: ink; border: 1; borderColor: ink; radius: 10; padding: [10, 3]; maxLines: 1; onTap: showN3 = min(showN3 + 5, 50) }
     }
@@ -1244,6 +1240,7 @@ face "Subnet Home" {
       padding: [12, 8]
       onTap: { wmenu = true; wsub = "" }
       Text { text: label; font: bodyB; fontSize: 11; letterSpacing: 3; color: rubric; align: center }
+      Text { text: "↻"; font: bodyB; fontSize: 13; color: ink; maxLines: 1; onTap: { haptic(); refresh() } }
         Popup {
           visible: wmenu
           onDismiss: wmenu = false
@@ -1582,20 +1579,8 @@ face "Subnet Home" {
 
     Column {
       fill: true
-      lazy: true
-      scroll: top
-      onPress: top = -1
       gap: 6
-      onPull: refresh()
       padding: [screenLeft + 14, screenTop + 8, screenRight + 14, 0]
-
-      // The head of the page: pull down here for a fresh edition.
-      Column {
-        fill: width
-        gap: 3
-        padding: [4, 2]
-        Text { text: T.swipeDown; font: bodyB; fontSize: 10; letterSpacing: 3; color: faded; align: center }
-      }
 
       // The music box: one line when nothing is playing, otherwise cover art at the chosen size with
       // transport controls. The gear (always there, even idle) opens the settings popup: size,
@@ -2078,6 +2063,83 @@ face "Subnet Home" {
         Text { text: tale; font: bodyI; fontSize: 18; color: ink; align: center; maxLines: 4; fill: width }
       }
 
+      WheadBox { label: "❦  ${T.worktree}  ❦" }
+
+      Column {
+        fill: width
+        gap: 8
+        padding: [12, 10]
+        border: 1
+        borderColor: ink
+        radius: 10
+        Row {
+          fill: width
+          align: center
+          gap: 6
+          Text { text: "−"; font: bodyB; fontSize: 12; color: ink; border: 1; borderColor: ink; radius: 10; padding: [9, 3]; maxLines: 1; onTap: { haptic(); pvN = max(1, pvN - 1) } }
+          Text { text: "${pvN}"; font: bodyB; fontSize: 12; color: rubric; maxLines: 1 }
+          Text { text: "+"; font: bodyB; fontSize: 12; color: ink; border: 1; borderColor: ink; radius: 10; padding: [9, 3]; maxLines: 1; onTap: { haptic(); pvN = min(20, pvN + 1) } }
+          Spacer { weight: 1 }
+          Text { text: "❦  ${mode == "deals" ? T.deals : mode == "cve" ? T.cve : mode == "scripts" ? T.scripts : mode == "chats" ? T.chats : T.newsMode}  ❦"; font: bodyB; fontSize: 11; letterSpacing: 2; color: rubric; maxLines: 1; onTap: { haptic(); screen() } }
+          Text { text: "↗"; font: bodyB; fontSize: 13; color: ink; border: 1; borderColor: ink; radius: 10; padding: [9, 3]; maxLines: 1; onTap: { haptic(); screen() } }
+        }
+        if mode == "deals" {
+          if len(games) == 0 {
+            Text { text: T.nodeals; font: bodyI; fontSize: 13; color: faded; align: center }
+          } else {
+            for g in take(games, pvN) key g.id { Deal { g: g } }
+          }
+        } else if mode == "cve" {
+          if len(cveShown) == 0 {
+            Text { text: T.nocve; font: bodyI; fontSize: 13; color: faded; align: center }
+          } else {
+            for v in take(cveShown, pvN) key v.id { Cve { v: v } }
+          }
+        } else if mode == "scripts" {
+          if scRows == null {
+            Text { text: "…"; font: bodyI; fontSize: 13; color: faded; align: center }
+          } else if len(scList) == 0 {
+            Text { text: T.noscripts; font: bodyI; fontSize: 13; color: faded; align: center }
+          } else {
+            for r in take(scList, pvN) key r.path { ScRow { r: r } }
+          }
+        } else if mode == "chats" {
+          if chatWho == "ai" {
+            if len(chatOrdered) == 0 {
+              Text { text: T.nochats; font: bodyI; fontSize: 13; color: faded; align: center }
+            } else {
+              for s in take(chatShown, pvN) key s.id { Chat { s: s } }
+            }
+          } else if len(chatsH) == 0 {
+            Text { text: T.nochats; font: bodyI; fontSize: 13; color: faded; align: center }
+          } else {
+            for it in take(chatsHShown, pvN) key it.key { Hchat { i: it } }
+          }
+        } else if news == null || lead == null {
+          Text { text: news == null ? "…" : T.none[tabD]; font: bodyI; fontSize: 13; color: faded; align: center }
+        } else {
+          for s in take(stories, pvN) key s.link { Story { s: s; pic: true } }
+        }
+      }
+
+
+      Spacer { height: screenInset + 8 }
+    }
+  }
+  // The worktrees, in their own box: picked from the menu, back with ✕.
+  screen {
+    Column {
+      fill: true
+      lazy: true
+      scroll: top
+      onPress: top = -1
+      gap: 8
+      padding: [14, 8, 14, 8]
+      Row {
+        fill: width
+        justify: end
+        Text { text: "✕"; font: bodyB; fontSize: 14; color: ink; border: 1; borderColor: ink; radius: 10; padding: [10, 4]; maxLines: 1; onTap: close() }
+      }
       if mode == "deals" {
         if games == [] {
           Spacer { height: 80 }
@@ -2236,64 +2298,8 @@ face "Subnet Home" {
         }
 
       }
-
-        // Self advertising: the subnet console's session, framed as old papers framed their notices.
-        Column {
-          fill: width
-          border: 2
-          borderColor: ink
-          radius: 10
-          padding: 3
-          Column {
-            fill: width
-            gap: 3
-            border: 1
-            borderColor: ink
-            radius: 10
-            padding: [12, 8]
-            Text { text: T.selfAd; font: bodyI; fontSize: 10.5; color: faded; align: center }
-            Text { text: "SUBNET"; font: cyber; fontSize: 22; letterSpacing: 3; color: rubric; align: center; maxLines: 1 }
-            Row {
-              fill: width
-              gap: 8
-              Text { text: T.server; font: mono; fontSize: 11; color: faded; width: 52 }
-              Text { text: srv; font: mono; fontSize: 11; color: srv == "up" ? ink : rubric; weight: 1 }
-            }
-            Row {
-              fill: width
-              gap: 8
-              Text { text: T.style; font: mono; fontSize: 11; color: faded; width: 52 }
-              Text { text: sty; font: mono; fontSize: 11; color: ink; weight: 1 }
-            }
-            Row {
-              fill: width
-              gap: 8
-              Text { text: T.dev; font: mono; fontSize: 11; color: faded; width: 52 }
-              Text { text: dev; font: mono; fontSize: 11; color: dev == "on" ? ink : faded; weight: 1 }
-            }
-          }
-        }
-
       // Colophon.
       Text { text: T.colophon; font: bodyI; fontSize: 10; color: faded; align: center }
-
-      // The foot of the page: a swipe up here opens the app drawer, as home's swipe up does. Only this
-      // strip takes the touch, so the page around it still scrolls.
-      Column {
-        fill: width
-        gap: 3
-        padding: [4, 2]
-        onTouch: {
-          if first(touches) != null {
-            touchFrom = first(touches).startY
-            touchY = first(touches).y
-          } else if touchFrom - touchY > 48 {
-            launcher("drawer")
-          }
-        }
-        Text { text: T.swipeUp; font: bodyB; fontSize: 10; letterSpacing: 3; color: faded; align: center }
-      }
-      Spacer { height: screenInset + 8 }
     }
   }
 }

@@ -1,7 +1,7 @@
 panel "Subnet Info Deck" {
   // A TUI-style deck for swiping down on home: multi-city clock, weather,
   // the phone's controls and this Linux system's state.
-  meta { owl: 23; description: "Subnet Home style info deck: multi-city clock, weather, controls and system info, in rounded boxes"; version: "3.5"; license: "MIT"; category: "system" }
+  meta { owl: 23; description: "Subnet Home style info deck: multi-city clock, weather, controls and system info, in rounded boxes"; version: "4.6"; license: "MIT"; category: "system" }
   opacity: 0.97
   keyboard: false
 
@@ -9,6 +9,9 @@ panel "Subnet Info Deck" {
 
   source now = clock every 1s
   source al = android.alarm
+  source srv = cmd("pgrep -f '[c]onsole-server' >/dev/null && echo up || echo down") every 10s
+  source sty = cmd("cat /root/subnet/subnet-engine/engine-console/settings-tui/styles/active") every 1m
+  source dev = cmd("test -f ~/.local/state/console/dev-mode && echo on || echo off") every 10s
 
   // Weather like the weather-net widget: place from ipapi, forecast from Open-Meteo.
   source wgeo = http("https://ipapi.co/json/") every 6h timeout 10s json
@@ -24,12 +27,28 @@ panel "Subnet Info Deck" {
   state ck24 = true persist
   state ckFmt = 0 persist
   state ckSet = false
+  state thIsDark = false persist
+  state thApplied = null persist
+  state ssCoords = ""  persist   // "latitude, longitude" ssTyped in the screen; empty: the timezone's
+  state ssDay = ""    persist   // empty: the first light-looking installed theme
+  state ssNight = ""  persist
+  state ssMode = "auto"    persist   // auto: the sun decides; day/night: pin one
+  state ssQueue = []       persist   // [[Unix time, 1|-1], ...] switches still to come
+  state ssLast = 0    persist   // when the last one fired, so a re-ssPlan can't re-arm it
+  state ssPick = ""                  // "" hides the theme list; "day"/"night" is which ssPick it ssSets
+  state thPop = false
+  state ssQ = ""
   state tmPop = false
   state tmSet = false
   let wLat = wCity == "ny" ? 40.7128 : wCity == "paris" ? 48.8566 : wCity == "seoul" ? 37.5665 : wCity == "tokyo" ? 35.6762 : wgeo == null ? null : wgeo.latitude
   let wLon = wCity == "ny" ? -74.006 : wCity == "paris" ? 2.3522 : wCity == "seoul" ? 126.9780 : wCity == "tokyo" ? 139.6503 : wgeo == null ? null : wgeo.longitude
   source wx = http(wLat == null ? null : "https://api.open-meteo.com/v1/forecast?latitude=${enc(str(wLat))}&longitude=${enc(str(wLon))}&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,relative_humidity_2m,is_day&hourly=temperature_2m,weather_code,precipitation_probability&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset&forecast_days=7&timezone=auto") every 30m timeout 15s json
   source aq = http(wLat == null ? null : "https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${enc(str(wLat))}&longitude=${enc(str(wLon))}&current=us_aqi,european_aqi,pm2_5,pm10,nitrogen_dioxide,sulphur_dioxide,ozone,carbon_monoxide,ammonia,dust,uv_index,aerosol_optical_depth&hourly=us_aqi,pm2_5&timezone=auto&forecast_days=2") every 20m json timeout 15s status
+  source thm = android.modes
+  source ssSys = android.system every 1h
+  source ssLoc = cmd('awk -F\'\\t\' -v z=' + sh(ssSys.timezone) + ' \'$1 !~ /^#/ && $3 == z {print $2; exit}\' /usr/share/zoneinfo/zone1970.tab /usr/share/zoneinfo/zone.tab') every 1h
+  source ssStyle = cmd("cat ~/.config/omalauncher/style/style.toml") every 1m
+  source ssThemes = cmd('for d in "$HOME/.config/omarchy/themes" "$HOME/.local/share/omarchy/themes"; do ls -1p "$d" 2>/dev/null; done') every 10m
   source sys = stream("""
     mf=/proc/meminfo
     pingCount=0
@@ -79,6 +98,7 @@ panel "Subnet Info Deck" {
   }
   let sysMemPct = sys.memT ? sys.memU / sys.memT * 100 : null
   let sysSwPct = sys.swT ? sys.swU / sys.swT * 100 : 0
+  let sysBatSub = bat == null ? "—" : bat.charging ? "${bat.temp}° ⚡" : "${bat.temp}°"
   let sysDiskPct = sys.dT ? sys.dU / sys.dT * 100 : null
   let sysCpuHist = history(sys.cpu, 60)
   let sysMemHist = history(sysMemPct, 60)
@@ -89,10 +109,10 @@ panel "Subnet Info Deck" {
   // What's read in the language Subnet Home is speaking. The local clock time
   // and the local weather stay the phone's own.
   let texts = {
-    en: { clock: "clock", weather: "weather", controls: "controls", now: "now", system: "system", vol: "vol", light: "light", display: "display", automatic: "automatic", manual: "manual", alarm: "alarm", kernel: "kernel", load: "load", up: "up", mem: "mem", disk: "disk", shell: "shell ready", feels: "feels", wind: "wind", today: "today", offline: "offline", none: "none", on: "on", off: "off", muted: "muted", torch: "torch", dnd: "dnd", sound: "sound", wLocal: "Local", sysCpu: "CPU", sysSwap: "Swap", sysBat: "Battery", sysChg: "charging", sysProcs: "procs", sysFree: "free", sysVpnOn: "VPN on", sysVpnOff: "VPN off", sysPingIn: "ping 1.1.1.1", sysPingWait: "pinging…", aqTitle: "Air quality", aqGood: "Good", aqMod: "Moderate", aqSens: "Sensitive", aqUnhealthy: "Unhealthy", aqVery: "Very unhealthy", aqHaz: "Hazardous", aqAbove: "above WHO", aqAll: "All within WHO limits", aqPol: "POLLUTANTS · µg/m³", aqOff: "no connection", date: "date", settings: "settings", week: "week", doy: "day of year", left: "days left", zodiac: "zodiac", counts: "week & year counts", seconds: "seconds", cities: "city times", skyBox: "local sky box", h24: "24-hour clock", done: "Done", dateFull: "EEEE, MMMM d, yyyy", loc: "en-US", zod: ["Aries", "Taurus", "Gemini", "Cancer", "Leo", "Virgo", "Libra", "Scorpio", "Sagittarius", "Capricorn", "Aquarius", "Pisces"], wmo: { "0": "clear sky", "1": "mainly clear", "2": "partly cloudy", "3": "overcast", "45": "fog", "48": "icy fog", "51": "light drizzle", "53": "drizzle", "55": "heavy drizzle", "56": "freezing drizzle", "57": "freezing drizzle", "61": "light rain", "63": "rain", "65": "heavy rain", "66": "freezing rain", "67": "freezing rain", "71": "light snow", "73": "snow", "75": "heavy snow", "77": "snow grains", "80": "light showers", "81": "showers", "82": "heavy showers", "85": "snow showers", "86": "snow showers", "95": "thunderstorm", "96": "storm + hail", "99": "storm + hail" } },
-    fr: { clock: "horloge", weather: "météo", controls: "commandes", now: "maintenant", system: "système", vol: "vol", light: "lumière", display: "affichage", automatic: "automatique", manual: "manuel", alarm: "alarme", kernel: "noyau", load: "charge", up: "actif depuis", mem: "mém", disk: "disque", shell: "shell prêt", feels: "ressenti", wind: "vent", today: "aujourd'hui", offline: "hors ligne", none: "aucune", on: "activé", off: "désactivé", muted: "muet", torch: "lampe", dnd: "n.p.d.", sound: "son", wLocal: "Local", sysCpu: "CPU", sysSwap: "Échange", sysBat: "Batterie", sysChg: "charge", sysProcs: "processus", sysFree: "libre", sysVpnOn: "VPN actif", sysVpnOff: "VPN éteint", sysPingIn: "ping 1.1.1.1", sysPingWait: "ping…", aqTitle: "Qualité de l'air", aqGood: "Bonne", aqMod: "Modérée", aqSens: "Sensible", aqUnhealthy: "Mauvaise", aqVery: "Très mauvaise", aqHaz: "Dangereuse", aqAbove: "au-dessus des seuils OMS", aqAll: "Tous dans les limites OMS", aqPol: "POLLUANTS · µg/m³", aqOff: "pas de connexion", date: "date", settings: "réglages", week: "semaine", doy: "jour de l'année", left: "jours restants", zodiac: "zodiaque", counts: "compteurs semaine & année", seconds: "secondes", cities: "heures des villes", skyBox: "boîte ciel local", h24: "horloge 24 h", done: "Terminé", dateFull: "EEEE d MMMM yyyy", loc: "fr-FR", zod: ["Bélier", "Taureau", "Gémeaux", "Cancer", "Lion", "Vierge", "Balance", "Scorpion", "Sagittaire", "Capricorne", "Verseau", "Poissons"], wmo: { "0": "ciel dégagé", "1": "plutôt dégagé", "2": "partiellement nuageux", "3": "couvert", "45": "brouillard", "48": "brouillard givrant", "51": "légère bruine", "53": "bruine", "55": "bruine dense", "56": "bruine verglaçante légère", "57": "bruine verglaçante", "61": "pluie légère", "63": "pluie", "65": "pluie forte", "66": "pluie verglaçante légère", "67": "pluie verglaçante", "71": "neige légère", "73": "neige", "75": "neige forte", "77": "neige en grains", "80": "averses légères", "81": "averses", "82": "averses violentes", "85": "averses de neige", "86": "averses de neige", "95": "orage", "96": "orage et grêle", "99": "orage et grêle" } },
-    ja: { clock: "時計", weather: "天気", controls: "コントロール", now: "現在", system: "システム", vol: "音量", light: "明るさ", display: "表示", automatic: "自動", manual: "手動", alarm: "アラーム", kernel: "カーネル", load: "負荷", up: "稼働時間", mem: "メモリ", disk: "ディスク", shell: "シェル準備完了", feels: "体感", wind: "風", today: "今日", offline: "オフライン", none: "なし", on: "オン", off: "オフ", muted: "ミュート", torch: "ライト", dnd: "おやすみ", sound: "音", wLocal: "現在地", sysCpu: "CPU", sysSwap: "スワップ", sysBat: "バッテリー", sysChg: "充電中", sysProcs: "プロセス", sysFree: "空き", sysVpnOn: "VPN オン", sysVpnOff: "VPN オフ", sysPingIn: "ping 1.1.1.1", sysPingWait: "ping中…", aqTitle: "空気の質", aqGood: "良い", aqMod: "普通", aqSens: "敏感な人向け", aqUnhealthy: "不健康", aqVery: "非常に不健康", aqHaz: "危険", aqAbove: "WHO基準超過", aqAll: "すべてWHO基準内", aqPol: "汚染物質 · µg/m³", aqOff: "接続なし", date: "日付", settings: "設定", week: "週", doy: "今年の日", left: "残りの日", zodiac: "星座", counts: "週と年のカウント", seconds: "秒", cities: "都市の時刻", skyBox: "地元の空", h24: "24時間表示", done: "完了", dateFull: "yyyy年M月d日（EEE）", loc: "ja-JP", zod: ["牡羊座", "牡牛座", "双子座", "蟹座", "獅子座", "乙女座", "天秤座", "蠍座", "射手座", "山羊座", "水瓶座", "魚座"], wmo: { "0": "快晴", "1": "おおむね晴れ", "2": "部分的に曇り", "3": "曇り", "45": "霧", "48": "霧氷", "51": "弱い霧雨", "53": "霧雨", "55": "濃い霧雨", "56": "弱い着氷性の霧雨", "57": "着氷性の霧雨", "61": "弱い雨", "63": "雨", "65": "大雨", "66": "弱い着氷性の雨", "67": "着氷性の雨", "71": "軽い雪", "73": "雪", "75": "大雪", "77": "雪の粒", "80": "弱い通り雨", "81": "通り雨", "82": "激しい通り雨", "85": "雪の通り雨", "86": "雪の通り雨", "95": "雷雨", "96": "雹を伴う雷雨", "99": "雹を伴う雷雨" } },
-    ko: { clock: "시계", weather: "날씨", controls: "제어", now: "지금", system: "시스템", vol: "볼륨", light: "밝기", display: "화면", automatic: "자동", manual: "수동", alarm: "알람", kernel: "커널", load: "로드", up: "가동 시간", mem: "메모리", disk: "디스크", shell: "셸 준비됨", feels: "체감", wind: "바람", today: "오늘", offline: "오프라인", none: "없음", on: "켜짐", off: "꺼짐", muted: "음소거", torch: "손전등", dnd: "방해금지", sound: "소리", wLocal: "내 위치", sysCpu: "CPU", sysSwap: "스왑", sysBat: "배터리", sysChg: "충전 중", sysProcs: "프로세스", sysFree: "여유", sysVpnOn: "VPN 켜짐", sysVpnOff: "VPN 꺼짐", sysPingIn: "ping 1.1.1.1", sysPingWait: "ping 중…", aqTitle: "대기 질", aqGood: "좋음", aqMod: "보통", aqSens: "민감군 주의", aqUnhealthy: "나쁨", aqVery: "매우 나쁨", aqHaz: "위험", aqAbove: "WHO 기준 초과", aqAll: "전부 WHO 기준 내", aqPol: "오염물질 · µg/m³", aqOff: "연결 없음", date: "날짜", settings: "설정", week: "주", doy: "올해의 날", left: "남은 날", zodiac: "별자리", counts: "주·연도 카운트", seconds: "초", cities: "도시 시간", skyBox: "로컬 하늘 상자", h24: "24시간 시계", done: "완료", dateFull: "yyyy년 M월 d일 EEEE", loc: "ko-KR", zod: ["양자리", "황소자리", "쌍둥이자리", "게자리", "사자자리", "처녀자리", "천칭자리", "전갈자리", "궁수자리", "염소자리", "물병자리", "물고기자리"], wmo: { "0": "맑음", "1": "대체로 맑음", "2": "부분적으로 흐림", "3": "흐림", "45": "안개", "48": "얼음 안개", "51": "가벼운 이슬비", "53": "이슬비", "55": "짙은 이슬비", "56": "가벼운 얼음 이슬비", "57": "얼음 이슬비", "61": "가벼운 비", "63": "비", "65": "폭우", "66": "가벼운 얼음 비", "67": "얼음 비", "71": "가벼운 눈", "73": "눈", "75": "폭설", "77": "눈알갱이", "80": "가벼운 소나기", "81": "소나기", "82": "격렬한 소나기", "85": "눈 소나기", "86": "눈 소나기", "95": "천둥번개", "96": "우박 동반 천둥번개", "99": "우박 동반 천둥번개" } }
+    en: { clock: "clock", weather: "weather", controls: "controls", now: "now", system: "system", vol: "vol", light: "light", display: "display", automatic: "automatic", manual: "manual", alarm: "alarm", kernel: "kernel", load: "load", up: "up", mem: "mem", disk: "disk", shell: "shell ready", feels: "feels", wind: "wind", today: "today", offline: "offline", none: "none", on: "on", off: "off", muted: "muted", torch: "torch", dnd: "dnd", sound: "sound", wLocal: "Local", thTitle: "Theme", thToggle: "toggle launcher + shell theme", thSyncDark: "following Android: dark", thSyncLight: "following Android: light", thNow: "now", thNext: "next", thRise: "sunrise", thSet: "sunset", thAuto: "auto", thDayPin: "always day", thNightPin: "always night", thPlace: "place", thNoPlace: "no place yet", thCoordsPh: "lat, lon", thUseTz: "use timezone", thBad: "those coordinates don't parse", thUp: "sun is up", thDown: "sun is down", thApply: "apply now", thNote: "sun times come from your timezone's coordinates; type lat, lon to override", thSearch: "search themes", selfAd: "SELF ADVERTISING", srvL: "server", styL: "style", devL: "dev", sysCpu: "CPU", sysSwap: "Swap", sysBat: "Battery", sysChg: "charging", sysProcs: "procs", sysFree: "free", sysVpnOn: "VPN on", sysVpnOff: "VPN off", sysPingIn: "ping 1.1.1.1", sysPingWait: "pinging…", aqTitle: "Air quality", aqGood: "Good", aqMod: "Moderate", aqSens: "Sensitive", aqUnhealthy: "Unhealthy", aqVery: "Very unhealthy", aqHaz: "Hazardous", aqAbove: "above WHO", aqAll: "All within WHO limits", aqPol: "POLLUTANTS · µg/m³", aqOff: "no connection", date: "date", settings: "settings", week: "week", doy: "day of year", left: "days left", zodiac: "zodiac", counts: "week & year counts", seconds: "seconds", cities: "city times", skyBox: "local sky box", h24: "24-hour clock", done: "Done", dateFull: "EEEE, MMMM d, yyyy", loc: "en-US", zod: ["Aries", "Taurus", "Gemini", "Cancer", "Leo", "Virgo", "Libra", "Scorpio", "Sagittarius", "Capricorn", "Aquarius", "Pisces"], wmo: { "0": "clear sky", "1": "mainly clear", "2": "partly cloudy", "3": "overcast", "45": "fog", "48": "icy fog", "51": "light drizzle", "53": "drizzle", "55": "heavy drizzle", "56": "freezing drizzle", "57": "freezing drizzle", "61": "light rain", "63": "rain", "65": "heavy rain", "66": "freezing rain", "67": "freezing rain", "71": "light snow", "73": "snow", "75": "heavy snow", "77": "snow grains", "80": "light showers", "81": "showers", "82": "heavy showers", "85": "snow showers", "86": "snow showers", "95": "thunderstorm", "96": "storm + hail", "99": "storm + hail" } },
+    fr: { clock: "horloge", weather: "météo", controls: "commandes", now: "maintenant", system: "système", vol: "vol", light: "lumière", display: "affichage", automatic: "automatique", manual: "manuel", alarm: "alarme", kernel: "noyau", load: "charge", up: "actif depuis", mem: "mém", disk: "disque", shell: "shell prêt", feels: "ressenti", wind: "vent", today: "aujourd'hui", offline: "hors ligne", none: "aucune", on: "activé", off: "désactivé", muted: "muet", torch: "lampe", dnd: "n.p.d.", sound: "son", wLocal: "Local", thTitle: "Thème", thToggle: "basculer le thème lanceur + shell", thSyncDark: "suit Android : sombre", thSyncLight: "suit Android : clair", thNow: "maintenant", thNext: "ensuite", thRise: "lever du soleil", thSet: "coucher du soleil", thAuto: "auto", thDayPin: "toujours jour", thNightPin: "toujours nuit", thPlace: "lieu", thNoPlace: "aucun lieu", thCoordsPh: "lat, lon", thUseTz: "utiliser le fuseau", thBad: "coordonnées illisibles", thUp: "soleil levé", thDown: "soleil couché", thApply: "appliquer", thNote: "les heures viennent des coordonnées de votre fuseau ; tapez lat, lon pour forcer", thSearch: "chercher un thème", selfAd: "NOTRE PUBLICITÉ", srvL: "serveur", styL: "style", devL: "dev", sysCpu: "CPU", sysSwap: "Échange", sysBat: "Batterie", sysChg: "charge", sysProcs: "processus", sysFree: "libre", sysVpnOn: "VPN actif", sysVpnOff: "VPN éteint", sysPingIn: "ping 1.1.1.1", sysPingWait: "ping…", aqTitle: "Qualité de l'air", aqGood: "Bonne", aqMod: "Modérée", aqSens: "Sensible", aqUnhealthy: "Mauvaise", aqVery: "Très mauvaise", aqHaz: "Dangereuse", aqAbove: "au-dessus des seuils OMS", aqAll: "Tous dans les limites OMS", aqPol: "POLLUANTS · µg/m³", aqOff: "pas de connexion", date: "date", settings: "réglages", week: "semaine", doy: "jour de l'année", left: "jours restants", zodiac: "zodiaque", counts: "compteurs semaine & année", seconds: "secondes", cities: "heures des villes", skyBox: "boîte ciel local", h24: "horloge 24 h", done: "Terminé", dateFull: "EEEE d MMMM yyyy", loc: "fr-FR", zod: ["Bélier", "Taureau", "Gémeaux", "Cancer", "Lion", "Vierge", "Balance", "Scorpion", "Sagittaire", "Capricorne", "Verseau", "Poissons"], wmo: { "0": "ciel dégagé", "1": "plutôt dégagé", "2": "partiellement nuageux", "3": "couvert", "45": "brouillard", "48": "brouillard givrant", "51": "légère bruine", "53": "bruine", "55": "bruine dense", "56": "bruine verglaçante légère", "57": "bruine verglaçante", "61": "pluie légère", "63": "pluie", "65": "pluie forte", "66": "pluie verglaçante légère", "67": "pluie verglaçante", "71": "neige légère", "73": "neige", "75": "neige forte", "77": "neige en grains", "80": "averses légères", "81": "averses", "82": "averses violentes", "85": "averses de neige", "86": "averses de neige", "95": "orage", "96": "orage et grêle", "99": "orage et grêle" } },
+    ja: { clock: "時計", weather: "天気", controls: "コントロール", now: "現在", system: "システム", vol: "音量", light: "明るさ", display: "表示", automatic: "自動", manual: "手動", alarm: "アラーム", kernel: "カーネル", load: "負荷", up: "稼働時間", mem: "メモリ", disk: "ディスク", shell: "シェル準備完了", feels: "体感", wind: "風", today: "今日", offline: "オフライン", none: "なし", on: "オン", off: "オフ", muted: "ミュート", torch: "ライト", dnd: "おやすみ", sound: "音", wLocal: "現在地", thTitle: "テーマ", thToggle: "ランチャーとシェルのテーマを切替", thSyncDark: "Androidに従う：ダーク", thSyncLight: "Androidに従う：ライト", thNow: "現在", thNext: "次", thRise: "日の出", thSet: "日の入り", thAuto: "自動", thDayPin: "常に昼", thNightPin: "常に夜", thPlace: "場所", thNoPlace: "場所なし", thCoordsPh: "緯度, 経度", thUseTz: "タイムゾーンを使う", thBad: "座標を解析できません", thUp: "太陽が出ている", thDown: "太陽が沈んでいる", thApply: "今すぐ適用", thNote: "太陽の時刻はタイムゾーンの座標から来ます。上書きするには緯度, 経度を入力", thSearch: "テーマを検索", selfAd: "自己広告", srvL: "サーバー", styL: "スタイル", devL: "dev", sysCpu: "CPU", sysSwap: "スワップ", sysBat: "バッテリー", sysChg: "充電中", sysProcs: "プロセス", sysFree: "空き", sysVpnOn: "VPN オン", sysVpnOff: "VPN オフ", sysPingIn: "ping 1.1.1.1", sysPingWait: "ping中…", aqTitle: "空気の質", aqGood: "良い", aqMod: "普通", aqSens: "敏感な人向け", aqUnhealthy: "不健康", aqVery: "非常に不健康", aqHaz: "危険", aqAbove: "WHO基準超過", aqAll: "すべてWHO基準内", aqPol: "汚染物質 · µg/m³", aqOff: "接続なし", date: "日付", settings: "設定", week: "週", doy: "今年の日", left: "残りの日", zodiac: "星座", counts: "週と年のカウント", seconds: "秒", cities: "都市の時刻", skyBox: "地元の空", h24: "24時間表示", done: "完了", dateFull: "yyyy年M月d日（EEE）", loc: "ja-JP", zod: ["牡羊座", "牡牛座", "双子座", "蟹座", "獅子座", "乙女座", "天秤座", "蠍座", "射手座", "山羊座", "水瓶座", "魚座"], wmo: { "0": "快晴", "1": "おおむね晴れ", "2": "部分的に曇り", "3": "曇り", "45": "霧", "48": "霧氷", "51": "弱い霧雨", "53": "霧雨", "55": "濃い霧雨", "56": "弱い着氷性の霧雨", "57": "着氷性の霧雨", "61": "弱い雨", "63": "雨", "65": "大雨", "66": "弱い着氷性の雨", "67": "着氷性の雨", "71": "軽い雪", "73": "雪", "75": "大雪", "77": "雪の粒", "80": "弱い通り雨", "81": "通り雨", "82": "激しい通り雨", "85": "雪の通り雨", "86": "雪の通り雨", "95": "雷雨", "96": "雹を伴う雷雨", "99": "雹を伴う雷雨" } },
+    ko: { clock: "시계", weather: "날씨", controls: "제어", now: "지금", system: "시스템", vol: "볼륨", light: "밝기", display: "화면", automatic: "자동", manual: "수동", alarm: "알람", kernel: "커널", load: "로드", up: "가동 시간", mem: "메모리", disk: "디스크", shell: "셸 준비됨", feels: "체감", wind: "바람", today: "오늘", offline: "오프라인", none: "없음", on: "켜짐", off: "꺼짐", muted: "음소거", torch: "손전등", dnd: "방해금지", sound: "소리", wLocal: "내 위치", thTitle: "테마", thToggle: "런처 + 쉘 테마 전환", thSyncDark: "Android 따름: 다크", thSyncLight: "Android 따름: 라이트", thNow: "지금", thNext: "다음", thRise: "일출", thSet: "일몰", thAuto: "자동", thDayPin: "항상 낮", thNightPin: "항상 밤", thPlace: "장소", thNoPlace: "장소 없음", thCoordsPh: "위도, 경도", thUseTz: "시간대 사용", thBad: "좌표를 읽을 수 없음", thUp: "해가 떠 있음", thDown: "해가 져 있음", thApply: "지금 적용", thNote: "태양 시간은 시간대의 좌표에서 옵니다. 덮어쓰려면 위도, 경도를 입력하세요", thSearch: "테마 검색", selfAd: "자체 광고", srvL: "서버", styL: "스타일", devL: "dev", sysCpu: "CPU", sysSwap: "스왑", sysBat: "배터리", sysChg: "충전 중", sysProcs: "프로세스", sysFree: "여유", sysVpnOn: "VPN 켜짐", sysVpnOff: "VPN 꺼짐", sysPingIn: "ping 1.1.1.1", sysPingWait: "ping 중…", aqTitle: "대기 질", aqGood: "좋음", aqMod: "보통", aqSens: "민감군 주의", aqUnhealthy: "나쁨", aqVery: "매우 나쁨", aqHaz: "위험", aqAbove: "WHO 기준 초과", aqAll: "전부 WHO 기준 내", aqPol: "오염물질 · µg/m³", aqOff: "연결 없음", date: "날짜", settings: "설정", week: "주", doy: "올해의 날", left: "남은 날", zodiac: "별자리", counts: "주·연도 카운트", seconds: "초", cities: "도시 시간", skyBox: "로컬 하늘 상자", h24: "24시간 시계", done: "완료", dateFull: "yyyy년 M월 d일 EEEE", loc: "ko-KR", zod: ["양자리", "황소자리", "쌍둥이자리", "게자리", "사자자리", "처녀자리", "천칭자리", "전갈자리", "궁수자리", "염소자리", "물병자리", "물고기자리"], wmo: { "0": "맑음", "1": "대체로 맑음", "2": "부분적으로 흐림", "3": "흐림", "45": "안개", "48": "얼음 안개", "51": "가벼운 이슬비", "53": "이슬비", "55": "짙은 이슬비", "56": "가벼운 얼음 이슬비", "57": "얼음 이슬비", "61": "가벼운 비", "63": "비", "65": "폭우", "66": "가벼운 얼음 비", "67": "얼음 비", "71": "가벼운 눈", "73": "눈", "75": "폭설", "77": "눈알갱이", "80": "가벼운 소나기", "81": "소나기", "82": "격렬한 소나기", "85": "눈 소나기", "86": "눈 소나기", "95": "천둥번개", "96": "우박 동반 천둥번개", "99": "우박 동반 천둥번개" } }
   }
   let DL = contains(["en", "fr", "ja", "ko"], sl) ? sl : "en"
   let T = get(texts, DL, texts.en)
@@ -103,6 +123,7 @@ panel "Subnet Info Deck" {
   let alert = "#dc2828"
   let paper = background
   let headline = "https://raw.githubusercontent.com/google/fonts/main/ofl/playfairdisplay/PlayfairDisplay%5Bwght%5D.ttf"
+  let cyberF = "https://raw.githubusercontent.com/google/fonts/main/ofl/orbitron/Orbitron%5Bwght%5D.ttf"
   let bodyB = "https://raw.githubusercontent.com/google/fonts/main/ofl/oldstandardtt/OldStandard-Bold.ttf"
 
 
@@ -111,13 +132,142 @@ panel "Subnet Info Deck" {
   let wPlaceN = wCity == "local" ? wPlace : wCity == "ny" ? "New York, US" : wCity == "paris" ? "Paris, FR" : wCity == "seoul" ? "Seoul, KR" : "Tokyo, JP"
   let wHT = wx == null ? [] : (wx.hourly ?? {}).time ?? []
   let wHIdx = wcur == null ? [] : range(len(wHT)).filter(i => sub(wHT[i], 0, 13) >= sub(wcur.time ?? "", 0, 13))
-  let sysPingText = sys == null ? "" : sys.vpn ? (sys.ping > 0 ? T.sysPingIn + " · " + sys.ping + " ms" : T.sysPingWait) : T.sysVpnOff
   let aqCur = aq != null && aq.ok ? aq.out.current : null
   let aqAqi = aqCur != null ? round(aqCur.us_aqi ?? 0) : null
   let aqEu = aqCur != null ? round(aqCur.european_aqi ?? 0) : null
   let aqCat = aqAqi == null ? "" : aqAqi <= 50 ? T.aqGood : aqAqi <= 100 ? T.aqMod : aqAqi <= 150 ? T.aqSens : aqAqi <= 200 ? T.aqUnhealthy : aqAqi <= 300 ? T.aqVery : T.aqHaz
   let aqPols = aqCur == null ? [] : [{ label: "PM2.5", v: aqCur.pm2_5 ?? 0, lim: 15 }, { label: "PM10", v: aqCur.pm10 ?? 0, lim: 45 }, { label: "NO2", v: aqCur.nitrogen_dioxide ?? 0, lim: 25 }, { label: "SO2", v: aqCur.sulphur_dioxide ?? 0, lim: 40 }, { label: "O3", v: aqCur.ozone ?? 0, lim: 100 }, { label: "CO", v: aqCur.carbon_monoxide ?? 0, lim: 4000 }]
   let aqOver = aqPols.filter(pp => pp.v > pp.lim)
+  let ssM = match(ssStyle ?? "", "theme[ ]*=[ ]*\"([^\"]+)\"")
+  let ssStyleTheme = ssM != null && len(ssM) > 0 ? ssM[0] : ""     // what ssStyle.toml says now
+
+  let ssThemeNames = ssThemes == null ? [] : unique(sort(lines(ssThemes).filter(l => endsWith(l, "/")).map(l => replace(l, "/", ""))))
+  // The app's own guess when nothing is chosen: a name that sounds light for the day theme,
+  // and for the night theme the first that doesn't. They are defaults; the screen ssSets them.
+  let ssLightWord = ["day", "light", "latte", "white", "dawn", "sun"]
+  let ssDayPick = ssDay != "" ? ssDay : "monochrome-light"
+  let ssNightPick = ssNight != "" ? ssNight : "monochrome-dark"
+
+  // The ssPlace, worked out here: the phone's own timezone, and the reference coordinates
+  // tzdata records for it (ISO 6709 in zone1970.tab, +/-DD[MM[SS]] and +/-DDD[MM[SS]],
+  // widths varying per ssZone). Typed coordinates win; a pair out of range, or a zero pair,
+  // is ignored rather than obeyed.
+  let ssMeq = match(ssLoc ?? "", "^([+-])([0-9]+)([+-])([0-9]+)$")
+  let ssZoneLat = ssMeq == null ? 0 : (ssMeq[0] == "-" ? -1 : 1) * (num(sub(ssMeq[1], 0, 2)) + num(sub(ssMeq[1], 2, 4)) / 60 + (len(ssMeq[1]) > 4 ? num(sub(ssMeq[1], 4, len(ssMeq[1]))) / 3600 : 0))
+  let ssZoneLon = ssMeq == null ? 0 : (ssMeq[2] == "-" ? -1 : 1) * (num(sub(ssMeq[3], 0, 3)) + num(sub(ssMeq[3], 3, 5)) / 60 + (len(ssMeq[3]) > 5 ? num(sub(ssMeq[3], 5, len(ssMeq[3]))) / 3600 : 0))
+  let ssOLat = ssCoords == "" ? 0 : num(trim(first(split(ssCoords, ","))))
+  let ssOLon = ssCoords == "" ? 0 : num(trim(last(split(ssCoords, ","))))
+  let ssTyped = ssCoords != "" && abs(ssOLat) <= 90 && abs(ssOLon) <= 180 && (ssOLat != 0 || ssOLon != 0)
+  let ssBad = ssCoords != "" && !ssTyped
+  let ssLat = ssTyped ? ssOLat : (ssMeq != null ? ssZoneLat : wLat)
+  let ssLon = ssTyped ? ssOLon : (ssMeq != null ? ssZoneLon : wLon)
+  let ssZone = ssSys == null ? "" : ssSys.timezone ?? ""
+  let ssReady = ssTyped || (ssMeq != null && (ssZoneLat != 0 || ssZoneLon != 0)) || wLat != null
+  let ssPlace = ssTyped ? "Manual Coordinates" : ssZone
+  let ssPlaceShort = ssTyped ? "latlon" : replace(last(split(ssZone, "/")), "_", " ")
+  let ssPlaceShow = ssPlaceShort != "" ? ssPlaceShort : wPlace
+
+  // The sun, worked out here too. The NOAA solar position algorithm, the one the desktop
+  // sunswitch app uses: no request, no key, nothing to go stale. Three days, because the
+  // ssPlace's local date is not the UTC date everywhere and only one of them brackets the
+  // moment. A day number is days since J2000 — `floor(t / 86400) - 10957` — and a day's
+  // ssrise and ssset come from its solar sstransit and the sun's hour angle there. OWL has no
+  // `asin` or `acos`, so both are written as `atan2` with the complementary leg.
+  let ssD = floor(now / 86400) - 10957
+  let ssD_m1 = ssD - 1
+  let ssd0_m1 = ssD_m1 - ssLon / 360
+  let ssanom_m1 = (357.5291 + 0.98560028 * ssd0_m1) % 360
+  let sscenter_m1 = 1.9148 * sin(rad(ssanom_m1)) + 0.02 * sin(rad(2 * ssanom_m1)) + 0.0003 * sin(rad(3 * ssanom_m1))
+  let ssecl_m1 = (ssanom_m1 + sscenter_m1 + 180 + 102.9372) % 360
+  let sstransit_m1 = 2451545 + ssd0_m1 + 0.0053 * sin(rad(ssanom_m1)) - 0.0069 * sin(rad(2 * ssecl_m1))
+  let sssinDecl_m1 = sin(rad(ssecl_m1)) * sin(rad(23.44))
+  let ssdecl_m1 = deg(atan2(sssinDecl_m1, sqrt(max(1 - sssinDecl_m1 * sssinDecl_m1, 0))))
+  let sscosH_m1 = (cos(rad(90.833)) - sin(rad(ssLat)) * sin(rad(ssdecl_m1))) / (cos(rad(ssLat)) * cos(rad(ssdecl_m1)))
+  let sshasEvent_m1 = sscosH_m1 > -1 && sscosH_m1 < 1
+  let h_m1 = sshasEvent_m1 ? deg(atan2(sqrt(max(1 - sscosH_m1 * sscosH_m1, 0)), sscosH_m1)) : 0
+  let ssrise_m1 = sshasEvent_m1 ? (sstransit_m1 - h_m1 / 360 - 2440587.5) * 86400 : null
+  let ssset_m1 = sshasEvent_m1 ? (sstransit_m1 + h_m1 / 360 - 2440587.5) * 86400 : null
+  let ssD_z = ssD
+  let ssd0_z = ssD_z - ssLon / 360
+  let ssanom_z = (357.5291 + 0.98560028 * ssd0_z) % 360
+  let sscenter_z = 1.9148 * sin(rad(ssanom_z)) + 0.02 * sin(rad(2 * ssanom_z)) + 0.0003 * sin(rad(3 * ssanom_z))
+  let ssecl_z = (ssanom_z + sscenter_z + 180 + 102.9372) % 360
+  let sstransit_z = 2451545 + ssd0_z + 0.0053 * sin(rad(ssanom_z)) - 0.0069 * sin(rad(2 * ssecl_z))
+  let sssinDecl_z = sin(rad(ssecl_z)) * sin(rad(23.44))
+  let ssdecl_z = deg(atan2(sssinDecl_z, sqrt(max(1 - sssinDecl_z * sssinDecl_z, 0))))
+  let sscosH_z = (cos(rad(90.833)) - sin(rad(ssLat)) * sin(rad(ssdecl_z))) / (cos(rad(ssLat)) * cos(rad(ssdecl_z)))
+  let sshasEvent_z = sscosH_z > -1 && sscosH_z < 1
+  let h_z = sshasEvent_z ? deg(atan2(sqrt(max(1 - sscosH_z * sscosH_z, 0)), sscosH_z)) : 0
+  let ssrise_z = sshasEvent_z ? (sstransit_z - h_z / 360 - 2440587.5) * 86400 : null
+  let ssset_z = sshasEvent_z ? (sstransit_z + h_z / 360 - 2440587.5) * 86400 : null
+  let ssD_p1 = ssD + 1
+  let ssd0_p1 = ssD_p1 - ssLon / 360
+  let ssanom_p1 = (357.5291 + 0.98560028 * ssd0_p1) % 360
+  let sscenter_p1 = 1.9148 * sin(rad(ssanom_p1)) + 0.02 * sin(rad(2 * ssanom_p1)) + 0.0003 * sin(rad(3 * ssanom_p1))
+  let ssecl_p1 = (ssanom_p1 + sscenter_p1 + 180 + 102.9372) % 360
+  let sstransit_p1 = 2451545 + ssd0_p1 + 0.0053 * sin(rad(ssanom_p1)) - 0.0069 * sin(rad(2 * ssecl_p1))
+  let sssinDecl_p1 = sin(rad(ssecl_p1)) * sin(rad(23.44))
+  let ssdecl_p1 = deg(atan2(sssinDecl_p1, sqrt(max(1 - sssinDecl_p1 * sssinDecl_p1, 0))))
+  let sscosH_p1 = (cos(rad(90.833)) - sin(rad(ssLat)) * sin(rad(ssdecl_p1))) / (cos(rad(ssLat)) * cos(rad(ssdecl_p1)))
+  let sshasEvent_p1 = sscosH_p1 > -1 && sscosH_p1 < 1
+  let h_p1 = sshasEvent_p1 ? deg(atan2(sqrt(max(1 - sscosH_p1 * sscosH_p1, 0)), sscosH_p1)) : 0
+  let ssrise_p1 = sshasEvent_p1 ? (sstransit_p1 - h_p1 / 360 - 2440587.5) * 86400 : null
+  let ssset_p1 = sshasEvent_p1 ? (sstransit_p1 + h_p1 / 360 - 2440587.5) * 86400 : null
+  // Which of the three owns the moment: the middle one, its hour angle wrapped.
+  let ssTransitEpoch = (sstransit_z - 2440587.5) * 86400
+  let ssHa = (now - ssTransitEpoch) / 3600 * 15
+  let ssSinAlt = sin(rad(ssLat)) * sin(rad(ssdecl_z)) + cos(rad(ssLat)) * cos(rad(ssdecl_z)) * cos(rad(ssHa))
+  let ssAlt = deg(atan2(ssSinAlt, sqrt(max(1 - ssSinAlt * ssSinAlt, 0))))
+  let ssUp = ssAlt > -0.833
+  // What to arm, oldest first, and the two the table names: the last ssrise behind us and the
+  // ssNext ssset ahead, which is the pair that describes the day the reader is in.
+  let ssEvents = [[ssrise_m1, 1], [ssset_m1, -1], [ssrise_z, 1], [ssset_z, -1], [ssrise_p1, 1], [ssset_p1, -1]].filter(e => e[0] != null)
+  let ssRises = ssEvents.filter(e => e[1] == 1)
+  let ssSets = ssEvents.filter(e => e[1] == -1)
+  let ssLastRise = last(ssRises.filter(e => e[0] <= now))[0] ?? (first(ssRises)[0] ?? null)
+  let ssNextSet = first(ssSets.filter(e => e[0] >= now))[0] ?? (last(ssSets)[0] ?? null)
+
+  // What the moment calls for: the sun's own height decides, so a moment either side of a
+  // ssrise or a ssset, and the polar day and night, all land right.
+  let ssWanted = ssMode == "day" ? ssDayPick : ssMode == "night" ? ssNightPick : ssUp ? ssDayPick : ssNightPick
+
+  // The ssQueue's ssNext filling: what the sun has coming, oldest first.
+  let ssAfter = max(now, ssLast)
+  let ssPlan = ssMode == "auto" ? ssEvents.filter(e => e[0] > ssAfter).sortBy(e => e[0]).take(14) : []
+
+  let ssNext = len(ssQueue) > 0 ? ssQueue[0][0] : 0
+  let ssNextIsDay = len(ssQueue) > 0 && ssQueue[0][1] == 1
+  let ssInNext = max(ssNext - now, 0)
+  // The table in the settings screen: what ssStyle.toml says now, the two times, the two
+  // ssThemes and what the ssNext armed switch brings. The separators are template text, not
+  // values: a value that is nothing but a literal loses its spaces.
+  let ssNextTheme = ssNextIsDay ? ssDayPick : ssNightPick
+  let ssNowThemeText = ssStyleTheme == "" ? "—" : ssStyleTheme
+  let ssNextThemeText = ssNext == 0 || ssNextTheme == "" ? "—" : ssNextTheme
+  let ssNextKindText = ssNext == 0 ? "—" : ssNextIsDay ? "day" : "night"
+  let ssNextWhenText = ssNext == 0 ? "—" : fmtTime(ssNext, "HH:mm")
+  let ssRiseText = ssLastRise == null ? "—" : fmtTime(ssLastRise, "HH:mm")
+  let ssSetText = ssNextSet == null ? "—" : fmtTime(ssNextSet, "HH:mm")
+  when ssMode == "auto" && ssReady && now > 0 && len(ssQueue) < 3 { ssQueue = ssPlan }
+  on ssLat { ssQueue = ssPlan }
+  on ssMode { ssQueue = ssPlan }
+
+  // The switch. It reads the head of the ssQueue itself, not a let, so it doesn't matter what
+  // the engine has recomputed by the time this runs. The theme goes into the command
+  // through sh(), as one quoted word; the file edit is the same shape as the Style menu's,
+  // setting the top-level theme and dropping a background the new theme doesn't have.
+  at ssNext {
+    ssLast = ssQueue[0][0]
+    run("f=$HOME/.config/omalauncher/style/style.toml; t=${sh(ssQueue[0][1] == 1 ? ssDayPick : ssNightPick)}; /usr/local/bin/omalauncher-theme-sync from $(case \"$t\" in *light*) echo light;; *) echo dark;; esac) launcher; [ -z \"$t\" ] && exit 0; c=$(awk -F'\"' '/^[ ]*theme[ ]*=/{print $2;exit}' \"$f\"); [ \"$c\" = \"$t\" ] && exit 0; b=$(awk -F'\"' '/^[ ]*background[ ]*=/{print $2;exit}' \"$f\"); k=1; if [ -n \"$b\" ]; then k=0; for d in \"$HOME/.config/omarchy/themes\" \"$HOME/.local/share/omarchy/themes\"; do [ -f \"$d/$t/backgrounds/$b\" ] && k=1; done; [ -f \"$HOME/.config/omarchy/backgrounds/$t/$b\" ] && k=1; fi; awk -v q='\"' -v t=\"$t\" -v k=\"$k\" '!s && /^[ ]*\\[/ {if (!d) {print \"theme = \" q t q; d=1} s=1} !s && /^[ ]*theme[ ]*=/ {if (!d) {print \"theme = \" q t q; d=1} next} !s && k == 0 && /^[ ]*background[ ]*=/ {next} {print} END {if (!d) print \"theme = \" q t q}' \"$f\" > \"$f.new\" && mv \"$f.new\" \"$f\"")
+    ssQueue = drop(ssQueue, 1)
+  }
+  on thm first {
+    if (value != null && value.dark != null && value.dark != thApplied) {
+      run(value.dark ? "/usr/local/bin/omalauncher-theme-sync dark" : "/usr/local/bin/omalauncher-theme-sync light")
+      thIsDark = value.dark
+      thApplied = value.dark
+    }
+  }
 
   // The date details: weekday counts and the zodiac sign of the day.
   let ckM = num(fmtTime(now, "M")) ?? 1
@@ -140,12 +290,12 @@ panel "Subnet Info Deck" {
   let ckHNow = num(fmtTime(now, "H")) + num(fmtTime(now, "m")) / 60
   let ckHours = range(ckSteps + 1).map(i => (ckHNow - 6 + i * 12 / ckSteps + 48) % 24)
   let ckElev = ckHours.map(h => h >= ckRise && h <= ckSetH ? sin(rad(180 * (h - ckRise) / ckDayLen)) : -sin(rad(180 * ((h - ckSetH + 24) % 24) / (24 - ckDayLen))))
-  let ckSkyCols = ckElev.map(e => e < -0.35 ? mix(#03050e, #0a1030, (e + 1) / 0.65) : e < -0.12 ? mix(#0a1030, #3a2a5e, (e + 0.35) / 0.23) : e < 0.0 ? mix(#3a2a5e, #e0705a, (e + 0.12) / 0.12) : e < 0.12 ? mix(#e0705a, #f4b26a, e / 0.12) : e < 0.35 ? mix(#f4b26a, #7fb6e8, (e - 0.12) / 0.23) : mix(#7fb6e8, #a9dcff, (e - 0.35) / 0.65))
+  let ckSkyCols = ckElev.map(e => e < -0.35 ? mix(#000000, #262626, (e + 1) / 0.65) : e < -0.12 ? mix(#262626, #595959, (e + 0.35) / 0.23) : e < 0.0 ? mix(#595959, #9a9a9a, (e + 0.12) / 0.12) : e < 0.12 ? mix(#9a9a9a, #c8c8c8, e / 0.12) : e < 0.35 ? mix(#c8c8c8, #e8e8e8, (e - 0.12) / 0.23) : mix(#e8e8e8, #ffffff, (e - 0.35) / 0.65))
   let ckENow = ckElev[int(ckSteps / 2)]
-  let ckInk = ckENow > 0 ? #10203a : #e8ecf8
+  let ckInk = ckENow > 0 ? #111111 : #f5f5f5
   let ckSkyNow = ckSkyCols[int(ckSteps / 2)]
-  let ckInkStart = ckElev[0] > 0 ? #10203a : #e8ecf8
-  let ckInkEnd = ckElev[ckSteps] > 0 ? #10203a : #e8ecf8
+  let ckInkStart = ckElev[0] > 0 ? #111111 : #f5f5f5
+  let ckInkEnd = ckElev[ckSteps] > 0 ? #111111 : #f5f5f5
   let ckOffRise = (ckRise - ckHNow + 36) % 24 - 12
   let ckOffSet = (ckSetH - ckHNow + 36) % 24 - 12
   let ckOffNoon = (ckNoon - ckHNow + 36) % 24 - 12
@@ -307,13 +457,17 @@ panel "Subnet Info Deck" {
   }
 
   component AqPol(label, v, lim) {
-    Row {
-      fill: width
+    Column {
+      weight: 1
+      gap: 2
       align: center
-      gap: 8
-      Text { text: label; font: mono; style: small; color: faint; width: 44; maxLines: 1 }
-      Text { text: "${round(v)}"; font: bodyB; fontSize: 13; color: v > lim ? alert : ink; width: 52; maxLines: 1 }
-      Text { text: "/ ${lim}"; font: mono; style: small; color: faint; weight: 1; maxLines: 1 }
+      padding: [8, 6]
+      border: 1
+      borderColor: ink
+      radius: 10
+      Text { text: label; font: mono; style: small; color: faint; maxLines: 1 }
+      Text { text: "${round(v)}"; font: bodyB; fontSize: 15; color: v > lim ? alert : ink; maxLines: 1 }
+      Text { text: "/ ${lim}"; font: mono; style: small; color: faint; maxLines: 1 }
       if v > lim {
         Text { text: T.aqAbove; font: mono; style: small; color: alert; maxLines: 1 }
       }
@@ -618,7 +772,93 @@ component Heading(title) {
       align: center
       gap: 6
       Text { text: "Subnet Info Deck"; font: headline; fontSize: 19; fontWeight: 900; color: ink; weight: 1 }
-      Text { text: "omalauncher"; font: mono; style: small; color: faint }
+      Text { text: "⚙"; font: mono; fontSize: 13; color: faint; border: 1; borderColor: ink; radius: 10; padding: [7, 2]; maxLines: 1; onTap: ckSet = true }
+    }
+
+    // Self advertising: the subnet console's session, framed as old papers framed their notices.
+    Column {
+      fill: width
+      border: 2
+      borderColor: ink
+      radius: 10
+      padding: 3
+      Column {
+        fill: width
+        gap: 3
+        border: 1
+        borderColor: ink
+        radius: 10
+        padding: [12, 8]
+        Text { text: T.selfAd; font: bodyB; fontSize: 10.5; letterSpacing: 3; color: faint; align: center }
+        Text { text: "SUBNET"; font: cyberF; fontSize: 22; letterSpacing: 3; color: ink; align: center; maxLines: 1 }
+        Row {
+          fill: width
+          gap: 8
+          Text { text: T.srvL; font: mono; fontSize: 11; color: faint; width: 52 }
+          Text { text: srv; font: mono; fontSize: 11; color: srv == "up" ? ink : alert; weight: 1 }
+        }
+        Row {
+          fill: width
+          gap: 8
+          Text { text: T.styL; font: mono; fontSize: 11; color: faint; width: 52 }
+          Text { text: sty; font: mono; fontSize: 11; color: ink; weight: 1 }
+        }
+        Row {
+          fill: width
+          gap: 8
+          Text { text: T.devL; font: mono; fontSize: 11; color: faint; width: 52 }
+          Text { text: dev; font: mono; fontSize: 11; color: dev == "on" ? ink : faint; weight: 1 }
+        }
+      }
+    }
+    // This Linux system, live: the sysmon figures in deck boxes.
+    Column {
+      fill: width
+      gap: 8
+      padding: [8, 12]
+      border: 1
+      borderColor: ink
+      radius: 10
+      Row {
+        fill: width
+        align: center
+        Heading { title: T.system }
+        Spacer { weight: 1 }
+        if sys != null {
+          Text { text: "▲ ${fmtDuration(sys.up)}"; font: mono; style: small; color: faint; maxLines: 1 }
+        }
+      }
+      if sys != null {
+        Column {
+          fill: width
+          gap: 6
+          padding: [10, 8]
+          border: 1
+          borderColor: ink
+          radius: 10
+          Row {
+            fill: width
+            gap: 6
+            SysMini { label: T.sysCpu; pct: sys.cpu; sub: "${sys.cores} × ${round(sys.mhz)} MHz" }
+            SysMini { label: T.mem; pct: sysMemPct; sub: "${fmtBytes(sys.memU)} / ${fmtBytes(sys.memT)}" }
+            SysMini { label: T.disk; pct: sysDiskPct; sub: "${fmtBytes(sys.dT - sys.dU)} ${T.sysFree}" }
+            SysMini { label: T.sysSwap; pct: sys.swT > 0 ? sysSwPct : 0; sub: sys.swT > 0 ? "${fmtBytes(sys.swU)} / ${fmtBytes(sys.swT)}" : "—" }
+            SysMini { label: T.sysBat; pct: bat != null ? bat.level : 0; sub: sysBatSub }
+          }
+          Sparkline { values: sysCpuHist; color: ink; area: true; thickness: 2; fill: width; height: 36 }
+          Row {
+            fill: width
+            align: center
+            gap: 8
+            Text { text: "↓ ${fmtBytes(sysDown)}/s"; font: mono; style: small; color: ink; weight: 1; maxLines: 1 }
+            Text { text: "↑ ${fmtBytes(sysUpl)}/s"; font: mono; style: small; color: ink; weight: 1; maxLines: 1 }
+            Text { text: "${sys.procs} ${T.sysProcs}"; font: mono; style: small; color: faint; maxLines: 1 }
+          }
+
+        }
+      } else {
+        Text { text: "…"; font: mono; style: small; color: faint }
+      }
     }
 
     if ckDate {
@@ -687,7 +927,6 @@ component Heading(title) {
         fill: width
         align: center
         Spacer { weight: 1 }
-        Text { text: "⚙"; font: mono; fontSize: 13; color: faint; border: 1; borderColor: ink; radius: 10; padding: [7, 2]; maxLines: 1; onTap: ckSet = true }
         Popup {
           visible: tmPop
           onDismiss: tmPop = false
@@ -833,6 +1072,7 @@ component Heading(title) {
           height: 56
           radius: 10
           clip: true
+          onTap: { haptic(); thPop = true; run("f=$HOME/.config/omalauncher/style/style.toml; t=${sh(ckENow > 0 ? ssDayPick : ssNightPick)}; /usr/local/bin/omalauncher-theme-sync from $(case \"$t\" in *light*) echo light;; *) echo dark;; esac) launcher; [ -z \"$t\" ] && exit 0; c=$(awk -F'\"' '/^[ ]*theme[ ]*=/{print $2;exit}' \"$f\"); [ \"$c\" = \"$t\" ] && exit 0; b=$(awk -F'\"' '/^[ ]*background[ ]*=/{print $2;exit}' \"$f\"); k=1; if [ -n \"$b\" ]; then k=0; for d in \"$HOME/.config/omarchy/themes\" \"$HOME/.local/share/omarchy/themes\"; do [ -f \"$d/$t/backgrounds/$b\" ] && k=1; done; [ -f \"$HOME/.config/omarchy/backgrounds/$t/$b\" ] && k=1; fi; awk -v q='\"' -v t=\"$t\" -v k=\"$k\" '!s && /^[ ]*\\[/ {if (!d) {print \"theme = \" q t q; d=1} s=1} !s && /^[ ]*theme[ ]*=/ {if (!d) {print \"theme = \" q t q; d=1} next} !s && k == 0 && /^[ ]*background[ ]*=/ {next} {print} END {if (!d) print \"theme = \" q t q}' \"$f\" > \"$f.new\" && mv \"$f.new\" \"$f\"") }
           Canvas {
             fill: true
             let px = width / 12
@@ -851,18 +1091,18 @@ component Heading(title) {
               }
             }
             if ckOffNoon > -7 && ckOffNoon < 7 {
-              circle((6 * px + ckOffNoon * px), height / 2, height * 0.9, fill: radial((6 * px + ckOffNoon * px), height / 2, height * 0.9, [alpha(#fff6d8, 0.55), alpha(#fff6d8, 0)]))
-              circle((6 * px + ckOffNoon * px), height / 2, height * 0.16, fill: #fff3c4)
+              circle((6 * px + ckOffNoon * px), height / 2, height * 0.9, fill: radial((6 * px + ckOffNoon * px), height / 2, height * 0.9, [alpha(#ffffff, 0.55), alpha(#ffffff, 0)]))
+              circle((6 * px + ckOffNoon * px), height / 2, height * 0.16, fill: #e8e8e8)
             }
             if ckOffMidnight > -7 && ckOffMidnight < 7 {
-              circle((6 * px + ckOffMidnight * px), height / 2, height * 0.14, fill: #e9ecf5)
-              circle((6 * px + ckOffMidnight * px) + -height * 0.06, height / 2 - height * 0.04, height * 0.12, fill: mix(#03050e, #0a1030, 0.3))
+              circle((6 * px + ckOffMidnight * px), height / 2, height * 0.14, fill: #f5f5f5)
+              circle((6 * px + ckOffMidnight * px) + -height * 0.06, height / 2 - height * 0.04, height * 0.12, fill: mix(#000000, #262626, 0.3))
             }
             for p in [[ckOffRise, ckRise, "↑"], [ckOffSet, ckSetH, "↓"]] {
               let x = 6 * px + p[0] * px
               if p[0] > -5.6 && p[0] < 5.6 {
-                line((6 * px + p[0] * px), height - 10, (6 * px + p[0] * px), height, stroke: alpha(#ffe2a8, 0.8), width: 1)
-                text("${p[2]}${pad(int(floor(p[1])), 2, "0")}:${pad(int(round((p[1] - floor(p[1])) * 60) % 60), 2, "0")}", x, height - 17, size: 10, align: center, color: alpha(#ffe2a8, 0.9))
+                line((6 * px + p[0] * px), height - 10, (6 * px + p[0] * px), height, stroke: alpha(#d9d9d9, 0.8), width: 1)
+                text("${p[2]}${pad(int(floor(p[1])), 2, "0")}:${pad(int(round((p[1] - floor(p[1])) * 60) % 60), 2, "0")}", x, height - 17, size: 10, align: center, color: alpha(#d9d9d9, 0.9))
               }
             }
             line(6 * px, 0, 6 * px, height, stroke: alpha(ckInk, 0.55), width: 1.5)
@@ -914,6 +1154,7 @@ component Heading(title) {
         Text { text: "${ckCities ? "❦ " : ""}${T.cities}}"; font: mono; fontSize: 12; color: ckCities ? paper : ink; background: ckCities ? ink : transparent; border: 1; borderColor: ink; radius: 10; padding: [10, 4]; align: center; fill: width; maxLines: 1; onTap: ckCities = !ckCities }
         Text { text: "${ckSky ? "❦ " : ""}${T.skyBox}}"; font: mono; fontSize: 12; color: ckSky ? paper : ink; background: ckSky ? ink : transparent; border: 1; borderColor: ink; radius: 10; padding: [10, 4]; align: center; fill: width; maxLines: 1; onTap: ckSky = !ckSky }
         Text { text: "${ck24 ? "❦ " : ""}${T.h24}}"; font: mono; fontSize: 12; color: ck24 ? paper : ink; background: ck24 ? ink : transparent; border: 1; borderColor: ink; radius: 10; padding: [10, 4]; align: center; fill: width; maxLines: 1; onTap: ck24 = !ck24 }
+          Text { text: "❦  ${T.thTitle}"; font: mono; fontSize: 12; color: ink; border: 1; borderColor: ink; radius: 10; padding: [10, 4]; align: center; fill: width; maxLines: 1; onTap: { ckSet = false; thPop = true } }
           Text { text: T.done; font: mono; fontSize: 12; color: paper; background: ink; border: 1; borderColor: ink; radius: 10; padding: [10, 4]; align: center; fill: width; maxLines: 1; onTap: ckSet = false }
         }
       }
@@ -992,136 +1233,150 @@ component Heading(title) {
             }
           }
         }
-        for i in range(5) {
-          Row {
-            fill: width
-            align: center
-            gap: 8
-            padding: [8, 6]
-            border: 1
-            borderColor: ink
-            radius: 10
-            Text { text: i == 0 ? T.today : lower(fmtTime(now + 86400 * i, "EEE", null, T.loc)); font: mono; style: small; color: ink; width: 52; maxLines: 1 }
-            Text { text: get(T.wmo, str(wx.daily.weather_code[i]), "····"); font: mono; style: small; color: ink; weight: 1; maxLines: 1 }
-            Text { text: "${round(wx.daily.temperature_2m_max[i])}°/${round(wx.daily.temperature_2m_min[i])}°"; font: mono; style: small; color: faint; width: 64; align: end; maxLines: 1 }
-            if (wx.daily.precipitation_probability_max[i] ?? 0) >= 20 {
-              Text { text: "${round(wx.daily.precipitation_probability_max[i])}%"; font: mono; style: small; color: ink; width: 36; align: end; maxLines: 1 }
+        Row {
+          fill: width
+          gap: 6
+          for i in range(5) {
+            Column {
+              weight: 1
+              gap: 2
+              align: center
+              padding: [8, 6]
+              border: 1
+              borderColor: ink
+              radius: 10
+              Text { text: i == 0 ? T.today : lower(fmtTime(now + 86400 * i, "EEE", null, T.loc)); font: mono; style: small; color: ink; maxLines: 1 }
+              Text { text: get(T.wmo, str(wx.daily.weather_code[i]), "····"); font: mono; style: small; color: faint; maxLines: 1 }
+              Text { text: "${round(wx.daily.temperature_2m_max[i])}°/${round(wx.daily.temperature_2m_min[i])}°"; font: bodyB; fontSize: 12; color: ink; maxLines: 1 }
+              if (wx.daily.precipitation_probability_max[i] ?? 0) >= 20 {
+                Text { text: "${round(wx.daily.precipitation_probability_max[i])}%"; font: mono; style: small; color: alert; maxLines: 1 }
+              }
             }
           }
         }
       } else {
         Text { text: wx == null ? "…" : T.offline; font: headline; fontSize: 22; fontWeight: 900; color: ink }
       }
-    }
-
-    // The air where the weather is: the same figures as the air widget, in ink only.
-    Column {
-      fill: width
-      gap: 8
-      padding: [8, 12]
-      border: 1
-      borderColor: ink
-      radius: 10
-      Heading { title: T.aqTitle }
-      if aqCur != null {
-        Column {
-          fill: width
-          gap: 6
-          padding: [10, 8]
-          border: 1
-          borderColor: ink
-          radius: 10
-          Row {
-            fill: width
-            align: bottom
-            gap: 8
-            Text { text: "${aqAqi}"; font: headline; fontSize: 44; fontWeight: 900; color: ink; maxLines: 1 }
-            Column {
-              weight: 1
-              gap: 2
-              Text { text: aqCat; font: headline; fontSize: 16; fontWeight: 900; color: ink; maxLines: 1 }
-              Text { text: "US AQI · EU ${aqEu}"; font: mono; style: small; color: faint; maxLines: 1 }
-              Text { text: len(aqOver) > 0 ? "${aqOver[0].label} ${round(aqOver[0].v)} ${T.aqAbove}" : T.aqAll; font: mono; style: small; color: len(aqOver) > 0 ? alert : faint; maxLines: 1 }
-            }
-          }
-          AqScale { aqi: aqAqi }
-          Text { text: T.aqPol; font: mono; style: small; color: faint }
-          for pp in aqPols {
-            AqPol { label: pp.label; v: pp.v; lim: pp.lim }
-          }
-        }
-      } else {
-        Text { text: aq == null ? "…" : T.aqOff; font: mono; style: small; color: faint }
-      }
-    }
-    // This Linux system, live: the sysmon figures in deck boxes.
-    Column {
-      fill: width
-      gap: 8
-      padding: [8, 12]
-      border: 1
-      borderColor: ink
-      radius: 10
-      Row {
+      // The air where the weather is: the same figures as the air widget, in ink only.
+      Column {
         fill: width
-        align: center
-        Heading { title: T.system }
-        Spacer { weight: 1 }
-        if sys != null {
-          Text { text: "▲ ${fmtDuration(sys.up)}"; font: mono; style: small; color: faint; maxLines: 1 }
-        }
-      }
-      if sys != null {
-        Column {
-          fill: width
-          gap: 6
-          padding: [10, 8]
-          border: 1
-          borderColor: ink
-          radius: 10
-          Row {
+        gap: 8
+        padding: [8, 12]
+        border: 1
+        borderColor: ink
+        radius: 10
+        Heading { title: T.aqTitle }
+        if aqCur != null {
+          Column {
             fill: width
             gap: 6
-            SysMini { label: T.sysCpu; pct: sys.cpu; sub: "${sys.cores} × ${round(sys.mhz)} MHz" }
-            SysMini { label: T.mem; pct: sysMemPct; sub: "${fmtBytes(sys.memU)} / ${fmtBytes(sys.memT)}" }
-            SysMini { label: T.disk; pct: sysDiskPct; sub: "${fmtBytes(sys.dT - sys.dU)} ${T.sysFree}" }
-          }
-          Sparkline { values: sysCpuHist; color: ink; area: true; thickness: 2; fill: width; height: 36 }
-          if sys.swT > 0 {
-            Meter { label: T.sysSwap; pct: sysSwPct; tint: ink }
-          }
-          if bat != null {
-            Meter { label: T.sysBat; pct: bat.level; tint: ink }
-            Text { text: "${bat.temp ?? 0}°C · ${fixed(abs(pw.watts ?? 0), 1)} W"; font: mono; style: small; color: faint; maxLines: 1 }
-          }
-          Row {
-            fill: width
-            align: center
-            gap: 8
-            Text { text: "↓ ${fmtBytes(sysDown)}/s"; font: mono; style: small; color: ink; weight: 1; maxLines: 1 }
-            Text { text: "↑ ${fmtBytes(sysUpl)}/s"; font: mono; style: small; color: ink; weight: 1; maxLines: 1 }
-            Text { text: "${sys.procs} ${T.sysProcs}"; font: mono; style: small; color: faint; maxLines: 1 }
-          }
-          Row {
-            fill: width
-            align: center
-            gap: 8
-            if sys.vpn {
-              Text { text: "Happ VPN"; font: bodyB; fontSize: 11; color: paper; background: ink; border: 1; borderColor: ink; radius: 10; padding: [10, 4]; maxLines: 1; onTap: url("happ://disconnect_without_ui") }
-            } else {
-              Text { text: "Happ VPN"; font: bodyB; fontSize: 11; color: ink; border: 1; borderColor: ink; radius: 10; padding: [10, 4]; maxLines: 1; onTap: url("happ://connect_without_ui") }
+            padding: [10, 8]
+            border: 1
+            borderColor: ink
+            radius: 10
+            Row {
+              fill: width
+              align: bottom
+              gap: 8
+              Text { text: "${aqAqi}"; font: headline; fontSize: 44; fontWeight: 900; color: ink; maxLines: 1 }
+              Column {
+                weight: 1
+                gap: 2
+                Text { text: aqCat; font: headline; fontSize: 16; fontWeight: 900; color: ink; maxLines: 1 }
+                Text { text: "US AQI · EU ${aqEu}"; font: mono; style: small; color: faint; maxLines: 1 }
+                Text { text: len(aqOver) > 0 ? "${aqOver[0].label} ${round(aqOver[0].v)} ${T.aqAbove}" : T.aqAll; font: mono; style: small; color: len(aqOver) > 0 ? alert : faint; maxLines: 1 }
+              }
             }
-            Text { text: sysPingText; font: mono; style: small; color: faint; weight: 1; maxLines: 1 }
+            AqScale { aqi: aqAqi }
+            Text { text: T.aqPol; font: mono; style: small; color: faint }
+            Row {
+              fill: width
+              gap: 6
+              for pp in aqPols {
+                AqPol { label: pp.label; v: pp.v; lim: pp.lim }
+              }
+            }
           }
+        } else {
+          Text { text: aq == null ? "…" : T.aqOff; font: mono; style: small; color: faint }
         }
-      } else {
-        Text { text: "…"; font: mono; style: small; color: faint }
       }
+
     }
+
     Row {
       fill: width
       Text { text: "◉ ${T.shell}"; font: mono; style: small; color: ink; weight: 1 }
       Text { text: fmtTime(now, "HH:mm:ss"); font: mono; style: small; color: faint }
+      Popup {
+        position: above
+        visible: thPop
+        onDismiss: thPop = false
+        Column {
+          fill: width
+          gap: 8
+          padding: [12, 10]
+          border: 1
+          borderColor: ink
+          radius: 10
+          background: paper
+          Text { text: T.thTitle; font: headline; fontWeight: 900; fontSize: 18; color: ink; align: center }
+          Row {
+            Text { text: T.thNow; font: mono; style: small; color: faint; width: 74; maxLines: 1 }
+            Text { text: ssNowThemeText; font: mono; style: small; color: ink; weight: 1; maxLines: 1 }
+          }
+          Row {
+            Text { text: T.thNext; font: mono; style: small; color: faint; width: 74; maxLines: 1 }
+            Text { text: ssNextThemeText; font: mono; style: small; color: ink; weight: 1; maxLines: 1 }
+          }
+          Row {
+            Text { text: T.thRise; font: mono; style: small; color: faint; width: 74; maxLines: 1 }
+            Text { text: ssRiseText; font: mono; style: small; color: ink; weight: 1; maxLines: 1 }
+          }
+          Row {
+            Text { text: T.thSet; font: mono; style: small; color: faint; width: 74; maxLines: 1 }
+            Text { text: ssSetText; font: mono; style: small; color: ink; weight: 1; maxLines: 1 }
+          }
+          Row {
+            Text { text: T.thPlace; font: mono; style: small; color: faint; width: 74; maxLines: 1 }
+            Text { text: ssReady ? "${ssPlaceShow} · ${fixed(ssLat, 3)}, ${fixed(ssLon, 3)}" : T.thNoPlace; font: mono; style: small; color: ink; weight: 1; maxLines: 1 }
+          }
+          Input { text: ssCoords; placeholder: T.thCoordsPh; onChange: ssCoords = value }
+          if ssBad {
+            Text { text: T.thBad; font: mono; style: small; color: alert }
+          }
+          Text { text: T.thUseTz; font: mono; style: small; color: ink; border: 1; borderColor: ink; radius: 10; padding: [8, 3]; align: center; fill: width; maxLines: 1; onTap: { ssCoords = ""; ssQueue = ssPlan } }
+          Row {
+            gap: 6
+            Text { text: "${T.thUp}: ${ssDayPick}"; font: bodyB; fontSize: 11; color: ssPick == "day" ? paper : ink; background: ssPick == "day" ? ink : transparent; border: 1; borderColor: ink; radius: 10; padding: [10, 4]; align: center; weight: 1; maxLines: 1; onTap: ssPick = "day" }
+            Text { text: "${T.thDown}: ${ssNightPick}"; font: bodyB; fontSize: 11; color: ssPick == "night" ? paper : ink; background: ssPick == "night" ? ink : transparent; border: 1; borderColor: ink; radius: 10; padding: [10, 4]; align: center; weight: 1; maxLines: 1; onTap: ssPick = "night" }
+          }
+          Input { text: ssQ; placeholder: T.thSearch; onChange: ssQ = value }
+          if ssPick != "" {
+            for row2 in chunk(ssThemeNames.filter(nm => ssQ == "" || contains(lower(nm), lower(ssQ))), 2) {
+              Row {
+                fill: width
+                gap: 6
+                for nm in row2 {
+                  Text { text: nm; font: mono; style: small; color: (ssPick == "day" ? ssDay : ssNight) == nm ? paper : ink; background: (ssPick == "day" ? ssDay : ssNight) == nm ? ink : transparent; border: 1; borderColor: ink; radius: 10; padding: [8, 3]; align: center; weight: 1; maxLines: 1; onTap: { if ssPick == "day" { ssDay = nm } else { ssNight = nm } ssPick = "" } }
+                }
+              }
+            }
+          }
+          Row {
+            gap: 6
+            justify: center
+            Text { text: T.thAuto; font: bodyB; fontSize: 11; color: ssMode == "auto" ? paper : ink; background: ssMode == "auto" ? ink : transparent; border: 1; borderColor: ink; radius: 10; padding: [10, 4]; maxLines: 1; onTap: ssMode = "auto" }
+            Text { text: T.thDayPin; font: bodyB; fontSize: 11; color: ssMode == "day" ? paper : ink; background: ssMode == "day" ? ink : transparent; border: 1; borderColor: ink; radius: 10; padding: [10, 4]; maxLines: 1; onTap: ssMode = "day" }
+            Text { text: T.thNightPin; font: bodyB; fontSize: 11; color: ssMode == "night" ? paper : ink; background: ssMode == "night" ? ink : transparent; border: 1; borderColor: ink; radius: 10; padding: [10, 4]; maxLines: 1; onTap: ssMode = "night" }
+          }
+          Text { text: thIsDark ? T.thSyncDark : T.thSyncLight; font: mono; style: small; color: faint; align: center }
+          Text { text: "${thIsDark ? "☀" : "☾"}  ${T.thToggle}"; font: bodyB; fontSize: 12; color: paper; background: ink; border: 1; borderColor: ink; radius: 10; padding: [10, 4]; align: center; fill: width; maxLines: 1; onTap: { run("/usr/local/bin/omalauncher-theme-sync toggle"); thIsDark = !thIsDark } }
+          Text { text: T.thApply; font: bodyB; fontSize: 12; color: paper; background: ink; border: 1; borderColor: ink; radius: 10; padding: [10, 4]; align: center; fill: width; maxLines: 1; onTap: run("f=$HOME/.config/omalauncher/style/style.toml; t=${sh(ssWanted)}; /usr/local/bin/omalauncher-theme-sync from $(case \"$t\" in *light*) echo light;; *) echo dark;; esac) launcher; [ -z \"$t\" ] && exit 0; c=$(awk -F'\"' '/^[ ]*theme[ ]*=/{print $2;exit}' \"$f\"); [ \"$c\" = \"$t\" ] && exit 0; b=$(awk -F'\"' '/^[ ]*background[ ]*=/{print $2;exit}' \"$f\"); k=1; if [ -n \"$b\" ]; then k=0; for d in \"$HOME/.config/omarchy/themes\" \"$HOME/.local/share/omarchy/themes\"; do [ -f \"$d/$t/backgrounds/$b\" ] && k=1; done; [ -f \"$HOME/.config/omarchy/backgrounds/$t/$b\" ] && k=1; fi; awk -v q='\"' -v t=\"$t\" -v k=\"$k\" '!s && /^[ ]*\\[/ {if (!d) {print \"theme = \" q t q; d=1} s=1} !s && /^[ ]*theme[ ]*=/ {if (!d) {print \"theme = \" q t q; d=1} next} !s && k == 0 && /^[ ]*background[ ]*=/ {next} {print} END {if (!d) print \"theme = \" q t q}' \"$f\" > \"$f.new\" && mv \"$f.new\" \"$f\"") }
+          Text { text: T.thNote; font: mono; style: small; color: faint; align: center }
+          Text { text: T.done; font: mono; fontSize: 12; color: paper; background: ink; border: 1; borderColor: ink; radius: 10; padding: [10, 4]; align: center; fill: width; maxLines: 1; onTap: thPop = false }
+        }
+      }
     }
   }
 }
