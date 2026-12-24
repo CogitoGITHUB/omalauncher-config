@@ -22,7 +22,6 @@
     "opencode-handoff",
     "@knikolov/opencode-plugin-simple-memory",
     "opencode-deja",
-    "cc-safety-net@latest",
     "@aerovato/operator-opencode-v2@latest",
     "opencode-snippets",
     "opencode-opendock",
@@ -41,6 +40,15 @@
       ],
       "enabled": true
     },
+    "orchestrator": {
+      "type": "local",
+      "command": [
+        "/root/.local/share/state/prefix/console-orchestrator/current/bin/console-orchestrator",
+        "mcp",
+        "serve"
+      ],
+      "enabled": true
+    },
     "servers": {
       "opendock": {
         "type": "remote",
@@ -48,5 +56,22 @@
       }
     }
   },
-  "model": "opencode/muse-ember-1.1-free"
+  "provider": {
+    "ollama": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "Ollama",
+      "options": {
+        "baseURL": "http://127.0.0.1:11434/v1"
+      },
+      "models": {
+        "smollm2:135m": {
+          "name": "smollm2 135m"
+        },
+        "qwen3:0.6b": {
+          "name": "qwen3 0.6b"
+        }
+      }
+    }
+  },
+  "model": "opencode/subq-savant-1.4-free"
 }

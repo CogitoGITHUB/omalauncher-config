@@ -1,0 +1,428 @@
+panel "Subnet App Drawer" {
+  // The app drawer in Subnet Home's look: transparent, apps as small ink-bordered boxes in a grid,
+  // icon above the name, folders pinned at the bottom. Long-press an app for its menu.
+  meta { owl: 27; description: "Apps as small boxes, icon above the centered name, in a grid that scrolls up and down; folders pinned at the bottom. In the theme's colors. Matches Subnet Home"; version: "3.9"; license: "MIT"; category: "drawer" }
+
+  strings {
+    en {
+      index: "Index"; store: "Store"; settings: "Settings"; nobody: "No such entry."; work: "work"; pinned: "Pinned"; catApps: "Linux apps"; catLinux: "Linux CLI"; catShort: "Shortcuts"; catAndroid: "Android apps"; catWork: "Work apps", catFolders: "Folders"
+      pin: "add to home"; info: "app info"; uninstall: "uninstall"; remove: "remove"; edit: "edit"; voice: "edit by voice"; share: "share"
+      open: "open"; ask: "ask"; askAgent: (bin, text) => "ask ${bin}: ${text}"; noAgent: "ask an agent · install one"; noLinux: "ask an agent · install linux"
+    }
+    id {
+      index: "Indeks"; store: "Toko"; settings: "Setelan"; nobody: "Tidak ada entri itu."; work: "kerja"; pinned: "Disematkan"; catApps: "Aplikasi Linux"; catLinux: "Linux CLI"; catShort: "Pintasan"; catAndroid: "Aplikasi Android"; catWork: "Aplikasi kerja", catFolders: "Folder"
+      pin: "tambah ke layar utama"; info: "info aplikasi"; uninstall: "uninstal"; remove: "hapus"; edit: "edit"; voice: "edit dengan suara"; share: "bagikan"
+      open: "buka"; ask: "tanya"; askAgent: (bin, text) => "tanya ${bin}: ${text}"; noAgent: "tanya agen · instal satu"; noLinux: "tanya agen · instal linux"
+    }
+    es {
+      index: "Índice"; store: "Tienda"; settings: "Ajustes"; nobody: "No hay tal entrada."; work: "trabajo"; pinned: "Fijadas"; catApps: "Apps de Linux"; catLinux: "Linux CLI"; catShort: "Accesos directos"; catAndroid: "Apps de Android"; catWork: "Apps de trabajo", catFolders: "Carpetas"
+      pin: "agregar a inicio"; info: "info de la app"; uninstall: "desinstalar"; remove: "quitar"; edit: "editar"; voice: "editar por voz"; share: "compartir"
+      open: "abrir"; ask: "preguntar"; askAgent: (bin, text) => "preguntar a ${bin}: ${text}"; noAgent: "preguntar a un agente · instalar uno"; noLinux: "preguntar a un agente · instalar linux"
+    }
+    pt {
+      index: "Índice"; store: "Loja"; settings: "Ajustes"; nobody: "Não há tal verbete."; work: "trabalho"; pinned: "Fixadas"; catApps: "Apps Linux"; catLinux: "Linux CLI"; catShort: "Atalhos"; catAndroid: "Apps Android"; catWork: "Apps de trabalho", catFolders: "Pastas"
+      pin: "adicionar à tela inicial"; info: "informações do app"; uninstall: "desinstalar"; remove: "remover"; edit: "editar"; voice: "editar por voz"; share: "compartilhar"
+      open: "abrir"; ask: "perguntar"; askAgent: (bin, text) => "perguntar ao ${bin}: ${text}"; noAgent: "perguntar a um agente · instalar um"; noLinux: "perguntar a um agente · instalar linux"
+    }
+    de {
+      index: "Register"; store: "Store"; settings: "Einstellungen"; nobody: "Kein solcher Eintrag."; work: "Arbeit"; pinned: "Angeheftet"; catApps: "Linux-Apps"; catLinux: "Linux CLI"; catShort: "Verknüpfungen"; catAndroid: "Android-Apps"; catWork: "Arbeits-Apps", catFolders: "Ordner"
+      pin: "zum startbildschirm hinzufügen"; info: "app-info"; uninstall: "deinstallieren"; remove: "entfernen"; edit: "bearbeiten"; voice: "per sprache bearbeiten"; share: "teilen"
+      open: "öffnen"; ask: "fragen"; askAgent: (bin, text) => "${bin} fragen: ${text}"; noAgent: "einen agenten fragen · einen installieren"; noLinux: "einen agenten fragen · linux installieren"
+    }
+    zh {
+      index: "索引"; store: "商店"; settings: "设置"; nobody: "没有这个条目。"; work: "工作"; pinned: "已固定"; catApps: "Linux 应用"; catLinux: "Linux CLI"; catShort: "快捷方式"; catAndroid: "Android 应用"; catWork: "工作应用", catFolders: "文件夹"
+      pin: "添加到主屏幕"; info: "应用信息"; uninstall: "卸载"; remove: "移除"; edit: "编辑"; voice: "语音编辑"; share: "分享"
+      open: "打开"; ask: "提问"; askAgent: (bin, text) => "问 ${bin}：${text}"; noAgent: "问智能体 · 先装一个"; noLinux: "问智能体 · 安装 linux"
+    }
+    ru {
+      index: "Указатель"; store: "Магазин"; settings: "Настройки"; nobody: "Нет такой записи."; work: "работа"; pinned: "Закреплённые"; catApps: "Linux-приложения"; catLinux: "Linux CLI"; catShort: "Ярлыки"; catAndroid: "Android-приложения"; catWork: "Рабочие приложения", catFolders: "Папки"
+      pin: "добавить на главный экран"; info: "о приложении"; uninstall: "удалить"; remove: "убрать"; edit: "изменить"; voice: "изменить голосом"; share: "поделиться"
+      open: "открыть"; ask: "спросить"; askAgent: (bin, text) => "спросить ${bin}: ${text}"; noAgent: "спросить агента · установить агента"; noLinux: "спросить агента · установить linux"
+    }
+    tr {
+      index: "Dizin"; store: "Mağaza"; settings: "Ayarlar"; nobody: "Böyle bir madde yok."; work: "iş"; pinned: "Sabitlendi"; catApps: "Linux uygulamaları"; catLinux: "Linux CLI"; catShort: "Kısayollar"; catAndroid: "Android uygulamaları"; catWork: "İş uygulamaları", catFolders: "Klasörler"
+      pin: "ana ekrana ekle"; info: "uygulama bilgileri"; uninstall: "yüklemeyi kaldır"; remove: "kaldır"; edit: "düzenle"; voice: "sesle düzenle"; share: "paylaş"
+      open: "aç"; ask: "sor"; askAgent: (bin, text) => "${bin} ile sor: ${text}"; noAgent: "bir ajana sor · önce ajan yükle"; noLinux: "bir ajana sor · linux’u yükle"
+    }
+    nl {
+      index: "Register"; store: "Winkel"; settings: "Instellingen"; nobody: "Geen vermelding gevonden."; work: "werk"; pinned: "Vastgepind"; catApps: "Linux-apps"; catLinux: "Linux CLI"; catShort: "Snelkoppelingen"; catAndroid: "Android-apps"; catWork: "Werk-apps", catFolders: "Mappen"
+      pin: "toevoegen aan startscherm"; info: "app-info"; uninstall: "verwijderen"; remove: "weghalen"; edit: "bewerken"; voice: "bewerken met spraak"; share: "delen"
+      open: "openen"; ask: "vragen"; askAgent: (bin, text) => "vraag ${bin}: ${text}"; noAgent: "vraag een agent · installeer er een"; noLinux: "vraag een agent · installeer linux"
+    }
+  }
+  source d = android.drawer
+  source ag = android.agents
+  // Transparent like Subnet Home: boxes are ink-bordered on the launcher's own page.
+  let ink = foreground
+  let paper = background
+  let headline = "https://raw.githubusercontent.com/google/fonts/main/ofl/playfairdisplay/PlayfairDisplay%5Bwght%5D.ttf"
+  let body = "https://raw.githubusercontent.com/google/fonts/main/ofl/oldstandardtt/OldStandard-Regular.ttf"
+  let bodyI = "https://raw.githubusercontent.com/google/fonts/main/ofl/oldstandardtt/OldStandard-Italic.ttf"
+  let bodyB = "https://raw.githubusercontent.com/google/fonts/main/ofl/oldstandardtt/OldStandard-Bold.ttf"
+
+  state menu = ""
+  state menuShortcuts = null
+  state pick = null
+  state cols = 3 persist
+  state iconSz = 52 persist
+  state folders = [] persist
+  state fEdit = false
+  state fOpen = -1
+  state dSet = false
+  state dMenu = false
+  state folded = [] persist
+  state pinned = [] persist
+  state hiddenApps = [] persist
+
+  let typed = trim(query)
+  let searching = typed != ""
+  let linux = d.linux == "installed"
+  let agent = ag.default
+  let askLine = !linux ? str.noLinux : agent == null ? str.noAgent : str.askAgent(agent.bin, typed)
+
+  // A to Z in the drawer's own apps, in smaller boxes side by side.
+  let appsSorted = (d.apps ?? []).sortBy(a => lower(a.name))
+  let visApps = appsSorted.filter(a => !contains(hiddenApps, a.key))
+  let catPinned = visApps.filter(a => contains(pinned, a.key))
+  let catApps = visApps.filter(a => a.profile != "work" && a.kind == "owl")
+  let catLinux = visApps.filter(a => a.profile != "work" && a.kind == "linux")
+  let catShort = visApps.filter(a => a.profile != "work" && a.kind == "shortcut")
+  let catAndroid = visApps.filter(a => a.profile != "work" && a.kind == "android")
+  let catWork = visApps.filter(a => a.profile == "work")
+  let room = (screenHeight ?? 900) - 170
+
+  let hits = searching ? rank(d.apps ?? [], typed) : []
+  let opens = len(hits) > 0 && strongMatch(hits[0], typed)
+  let chosen = pick ?? (opens ? 0 : -1)
+
+  on typed { pick = null }
+  onKey: { if searching { pick = clamp(chosen + (value == "down" || value == "tab" ? 1 : -1), -1, len(hits) - 1) } }
+  opacity: 1
+  keyboard: false
+  enter: searching ? (chosen >= 0 ? "▸ " + str.open : "⏎ " + str.ask) : ""
+  onSubmit: {
+    if searching {
+      if chosen >= 0 { open(hits[chosen].key) } else if !linux { launcher("linux") } else if agent == null { launcher("agents") } else { ask(value) }
+    }
+  }
+
+
+  // The language Subnet Home is speaking, written by its face: the drawer
+  // section names follow it.
+  source sl = file("~/.config/omalauncher/subnet-lang")
+
+  let texts = {
+    en: { pinned: "Pinned", catApps: "Linux apps", catLinux: "Linux CLI", catShort: "Shortcuts", catAndroid: "Android apps", catWork: "Work apps", workApps: "Work apps", catFolders: "Folders", work: "work" },
+    fr: { pinned: "Épinglées", catApps: "Apps Linux", catLinux: "Linux CLI", catShort: "Raccourcis", catAndroid: "Apps Android", catWork: "Apps de travail", workApps: "Apps de travail", catFolders: "Dossiers", work: "travail" },
+    ja: { pinned: "ピン留め", catApps: "Linuxアプリ", catLinux: "Linux CLI", catShort: "ショートカット", catAndroid: "Androidアプリ", catWork: "仕事用アプリ", workApps: "仕事用アプリ", catFolders: "フォルダ", work: "仕事" },
+    ko: { pinned: "고정됨", catApps: "리눅스 앱", catLinux: "Linux CLI", catShort: "바로 가기", catAndroid: "안드로이드 앱", catWork: "업무 앱", workApps: "업무 앱", catFolders: "폴더", work: "업무" }
+  }
+  let DL = contains(["en", "fr", "ja", "ko"], sl) ? sl : "en"
+  let T = get(texts, DL, texts.en)
+
+  component Menu(a, uid) {
+    Popup {
+      visible: menu == uid && menuShortcuts != null
+      onDismiss: menu = ""
+      gap: 2
+      background: paper
+      border: 1
+      borderColor: ink
+      radius: 10
+      Column {
+        width: 240
+        gap: 0
+        Text { text: a.name; font: headline; fontSize: 17; fontWeight: 900; color: ink; fill: width; padding: [14, 10, 14, 4]; maxLines: 1 }
+        for s in menuShortcuts key s.key {
+          Text { text: s.name; font: body; fontSize: 16; fontWeight: 500; color: ink; fill: width; padding: [14, 8]; maxLines: 1; ripple: false; onTap: { menu = ""; open(s.key) } }
+        }
+        for w in a.actions {
+          Text { text: get(str, w, w); font: bodyI; fontSize: 16; fontWeight: 500; color: ink; fill: width; padding: [14, 8]; ripple: false; onTap: { menu = ""; appAction(w, a.key) } }
+        }
+        for f, fi in folders key fi {
+          Text { text: "+ ${f.name}"; font: bodyI; fontSize: 16; fontWeight: 500; color: ink; fill: width; padding: [14, 8]; ripple: false; onTap: { menu = ""; folders = take(folders, fi) + [{name: f.name, ids: contains(f.ids, a.key) ? f.ids : f.ids + [a.key]}] + drop(folders, fi + 1) } }
+        }
+        Text { text: contains(pinned, a.key) ? "unpin" : "pin to top"; font: bodyB; fontSize: 16; fontWeight: 500; color: ink; fill: width; padding: [14, 8]; ripple: false; onTap: { menu = ""; pinned = contains(pinned, a.key) ? pinned.filter(k => k != a.key) : pinned + [a.key] } }
+        Text { text: contains(hiddenApps, a.key) ? "show again" : "hide"; font: bodyB; fontSize: 16; fontWeight: 500; color: ink; fill: width; padding: [14, 8]; ripple: false; onTap: { menu = ""; hiddenApps = contains(hiddenApps, a.key) ? hiddenApps.filter(k => k != a.key) : hiddenApps + [a.key] } }
+        if !contains(a.actions ?? [], "uninstall") {
+          Text { text: "delete"; font: bodyB; fontSize: 16; fontWeight: 500; color: ink; fill: width; padding: [14, 8]; ripple: false; onTap: { menu = ""; appAction("uninstall", a.key) } }
+        }
+      }
+    }
+  }
+
+  // One app in a small box: the icon above, the name centered under it.
+  component AppCell(a, uid) {
+    Column {
+      weight: 1
+      gap: 5
+      padding: [8, 8]
+      align: center
+      border: 1
+      borderColor: ink
+      radius: 10
+      ripple: false
+      onTap: open(a.key)
+      onLongPress: { haptic(); menuShortcuts = null; menu = uid; menuShortcuts = shortcuts(a.key) }
+      Box {
+        width: iconSz
+        height: iconSz
+        align: center
+        if a.hasIcon {
+          Image { src: a.icon; fill: true; label: a.label }
+        } else {
+          Text { text: a.initials ?? "?"; font: headline; fontSize: 20; fontWeight: 900; color: ink; align: center }
+        }
+      }
+      Text { text: a.name + (a.profile == "work" ? " (${T.work})" : "") + (a.dot ? " *" : ""); font: a.paused ? bodyI : bodyB; fontSize: 13; color: ink; align: center; fill: width; maxLines: 2 }
+      if menu == uid { Menu { a: a; uid: uid } }
+    }
+  }
+
+  component FPopup(f, fi) {
+    Popup {
+      visible: fOpen == fi
+      onDismiss: fOpen = -1
+      background: paper
+      border: 1
+      borderColor: ink
+      radius: 10
+      Column {
+        width: 320
+        gap: 6
+        padding: [14, 12]
+        Text { text: f.name; font: headline; fontSize: 18; fontWeight: 900; color: ink; align: center; fill: width }
+        if len(appsSorted.filter(a => contains(get(folders, fi, {name: "", ids: []}).ids, a.key))) == 0 { Text { text: "empty — long-press an app, then add it here"; font: bodyI; fontSize: 13; color: ink; align: center; fill: width } }
+        for a, ai in appsSorted.filter(a => contains(get(folders, fi, {name: "", ids: []}).ids, a.key)) key a.key {
+          if fEdit {
+            Row {
+              fill: width
+              gap: 6
+              align: center
+              if ai > 0 { Text { text: "↑"; font: bodyB; fontSize: 15; color: ink; border: 1; borderColor: ink; radius: 10; padding: [8, 3]; maxLines: 1; onTap: folders = take(folders, fi) + [{name: f.name, ids: take(f.ids.filter(k => k != a.key), ai - 1) + [a.key] + drop(f.ids.filter(k => k != a.key), ai - 1)}] + drop(folders, fi + 1) } }
+              if ai < len(f.ids) - 1 { Text { text: "↓"; font: bodyB; fontSize: 15; color: ink; border: 1; borderColor: ink; radius: 10; padding: [8, 3]; maxLines: 1; onTap: folders = take(folders, fi) + [{name: f.name, ids: take(f.ids.filter(k => k != a.key), ai + 1) + [a.key] + drop(f.ids.filter(k => k != a.key), ai + 1)}] + drop(folders, fi + 1) } }
+              Text { text: a.name; font: bodyB; fontSize: 14; color: ink; weight: 1; maxLines: 1 }
+              Text { text: "✕"; font: bodyB; fontSize: 14; color: ink; border: 1; borderColor: ink; radius: 10; padding: [8, 3]; maxLines: 1; onTap: folders = take(folders, fi) + [{name: f.name, ids: f.ids.filter(k => k != a.key)}] + drop(folders, fi + 1) }
+            }
+          } else {
+            Row {
+              fill: width
+              padding: [10, 6]
+              border: 1
+              borderColor: ink
+              radius: 10
+              ripple: false
+              onTap: { fOpen = -1; open(a.key) }
+              Text { text: a.name; font: bodyB; fontSize: 14; color: ink; weight: 1; maxLines: 1 }
+            }
+          }
+        }
+        if fEdit { Text { text: "delete folder"; font: bodyB; fontSize: 13; color: ink; align: center; fill: width; border: 1; borderColor: ink; radius: 10; padding: [10, 5]; maxLines: 1; onTap: { folders = take(folders, fi) + drop(folders, fi + 1); fOpen = -1 } } }
+      }
+    }
+  }
+
+  component Fchip(f, fi) {
+    Box {
+      border: 1
+      borderColor: ink
+      radius: 10
+      padding: [10, 5]
+      ripple: false
+      onTap: fOpen = fi
+      Text { text: "${f.name} · ${len(appsSorted.filter(a => contains(get(folders, fi, {name: "", ids: []}).ids, a.key)))}"; font: bodyB; fontSize: 13; color: ink; maxLines: 1 }
+      if fOpen == fi { FPopup { f: f; fi: fi } }
+    }
+  }
+
+  // The folders, as a category under Pinned: shown only while folders exist.
+  component FoldCat() {
+    if len(folders) > 0 {
+      Column {
+        fill: width
+        gap: 8
+        Row {
+          fill: width
+          justify: center
+          Text { text: "${contains(folded, "fo/") ? "▸" : "▾"}  ${T.catFolders}"; font: bodyB; fontSize: 12; letterSpacing: 3; color: ink; border: 1; borderColor: ink; radius: 10; padding: [12, 6]; align: center; maxLines: 1; onTap: folded = contains(folded, "fo/") ? folded.filter(f => f != "fo/") : folded + ["fo/"] }
+        }
+        if !contains(folded, "fo/") {
+          for r in range(0, len(folders), cols) key r {
+            Row {
+              fill: width
+              gap: 6
+              justify: center
+              for i in range(r, min(r + cols, len(folders))) key i { Fchip { f: folders[i]; fi: i } }
+            }
+          }
+          Row {
+            fill: width
+            justify: center
+            Text { text: "+"; font: bodyB; fontSize: 16; color: ink; border: 1; borderColor: ink; radius: 10; padding: [10, 4]; maxLines: 1; onTap: folders = folders + [{name: "Folder ${len(folders) + 1}", ids: []}] }
+          }
+        }
+      }
+    }
+  }
+
+  // One category: a boxed header and its grid, only while it has apps.
+  component CatBox(title, list, pf) {
+    if len(list) > 0 {
+      Column {
+        fill: width
+        gap: 8
+        Row {
+          fill: width
+          justify: center
+          Text { text: "${contains(folded, pf) ? "▸" : "▾"}  ${title}"; font: bodyB; fontSize: 12; letterSpacing: 3; color: ink; border: 1; borderColor: ink; radius: 10; padding: [12, 6]; align: center; maxLines: 1; onTap: folded = contains(folded, pf) ? folded.filter(f => f != pf) : folded + [pf] }
+        }
+        if !contains(folded, pf) {
+          for row, ri in chunk(list, cols) key ri {
+            Row {
+              fill: width
+              gap: 8
+              for a in row key pf + a.key { AppCell { a: a; uid: pf + a.key } }
+              for x in range(cols - len(row)) key x { Spacer { weight: 1 } }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  component List() {
+    Column {
+      weight: 1
+      fill: width
+      lazy: true
+      scroll: true
+      gap: 8
+      padding: [0, 4, 0, 12]
+      CatBox { title: T.pinned; list: catPinned; pf: "p/" }
+      FoldCat { }
+      CatBox { title: T.catShort; list: catShort; pf: "sc/" }
+      CatBox { title: "${T.catApps} · ${T.catLinux}"; list: catApps + catLinux; pf: "ln/" }
+      CatBox { title: T.catAndroid; list: catAndroid; pf: "an/" }
+      CatBox { title: T.catWork; list: catWork; pf: "wk/" }
+    }
+  }
+
+  component Search() {
+    Column {
+      weight: 1
+      fill: width
+      gap: 8
+      padding: [0, 8, 0, 16]
+      if len(hits) == 0 { Text { text: str.nobody; font: bodyI; fontSize: 17; fontWeight: 500; color: ink; padding: [0, 10] } }
+      for h, i in hits.take(max(2, floor((room - 40) / 48))) key h.key {
+        Row {
+          fill: width
+          height: 48
+          align: center
+          padding: [12, 0]
+          border: 1
+          borderColor: ink
+          radius: 10
+          background: i == chosen ? ink : transparent
+          ripple: false
+          onTap: open(h.key)
+          onLongPress: { haptic(); menuShortcuts = null; menu = "s/" + h.key; menuShortcuts = shortcuts(h.key) }
+          Text { text: h.name; font: headline; fontSize: 17; fontWeight: i == chosen ? 900 : 700; color: i == chosen ? paper : ink; weight: 1; maxLines: 1 }
+          if menu == "s/" + h.key { Menu { a: h; uid: "s/" + h.key } }
+        }
+      }
+      Spacer { weight: 1 }
+      Text { text: askLine; font: bodyI; fontSize: 15; fontWeight: 500; color: ink; fill: width; align: center; border: 1; borderColor: ink; radius: 10; padding: [12, 8]; maxLines: 1; ripple: false; onTap: { if !linux { launcher("linux") } else if agent == null { launcher("agents") } else { ask(typed) } } }
+    }
+  }
+
+  // One folder's popup: its apps, and in edit mode the move/remove controls for arranging them.
+  // The drawer's own settings: grid columns, icon size, folders.
+  component DSet() {
+    Popup {
+      visible: dSet
+      onDismiss: dSet = false
+      background: paper
+      border: 1
+      borderColor: ink
+      radius: 10
+      Column {
+        width: 280
+        gap: 8
+        padding: [14, 12]
+        Text { text: "Drawer settings"; font: headline; fontSize: 18; fontWeight: 900; color: ink; align: center; fill: width }
+        Row {
+          fill: width
+          align: center
+          gap: 8
+          Text { text: "Columns"; font: body; fontSize: 15; color: ink; weight: 1 }
+          Text { text: "−"; font: bodyB; fontSize: 15; color: ink; border: 1; borderColor: ink; radius: 10; padding: [10, 4]; maxLines: 1; onTap: cols = max(2, cols - 1) }
+          Text { text: "${cols}"; font: bodyB; fontSize: 15; color: ink; width: 24; align: center }
+          Text { text: "+"; font: bodyB; fontSize: 15; color: ink; border: 1; borderColor: ink; radius: 10; padding: [10, 4]; maxLines: 1; onTap: cols = min(5, cols + 1) }
+        }
+        Row {
+          fill: width
+          align: center
+          gap: 8
+          Text { text: "Icon size"; font: body; fontSize: 15; color: ink; weight: 1 }
+          Text { text: "−"; font: bodyB; fontSize: 15; color: ink; border: 1; borderColor: ink; radius: 10; padding: [10, 4]; maxLines: 1; onTap: iconSz = max(36, iconSz - 8) }
+          Text { text: "${iconSz}"; font: bodyB; fontSize: 15; color: ink; width: 24; align: center }
+          Text { text: "+"; font: bodyB; fontSize: 15; color: ink; border: 1; borderColor: ink; radius: 10; padding: [10, 4]; maxLines: 1; onTap: iconSz = min(76, iconSz + 8) }
+        }
+        Text { text: "add folder"; font: bodyB; fontSize: 14; color: ink; align: center; fill: width; border: 1; borderColor: ink; radius: 10; padding: [10, 5]; maxLines: 1; onTap: folders = folders + [{name: "Folder ${len(folders) + 1}", ids: []}] }
+        Text { text: fEdit ? "❦ edit folders" : "edit folders"; font: bodyB; fontSize: 14; color: fEdit ? paper : ink; background: fEdit ? ink : transparent; align: center; fill: width; border: 1; borderColor: ink; radius: 10; padding: [10, 5]; maxLines: 1; onTap: fEdit = !fEdit }
+        Text { text: "reset folders"; font: bodyB; fontSize: 14; color: ink; align: center; fill: width; border: 1; borderColor: ink; radius: 10; padding: [10, 5]; maxLines: 1; onTap: { folders = []; fEdit = false } }
+        if len(hiddenApps) > 0 {
+          Text { text: "show hidden (${len(hiddenApps)})"; font: bodyB; fontSize: 14; color: ink; align: center; fill: width; border: 1; borderColor: ink; radius: 10; padding: [10, 5]; maxLines: 1; onTap: hiddenApps = [] }
+        }
+        if len(pinned) > 0 {
+          Text { text: "unpin all (${len(pinned)})"; font: bodyB; fontSize: 14; color: ink; align: center; fill: width; border: 1; borderColor: ink; radius: 10; padding: [10, 5]; maxLines: 1; onTap: pinned = [] }
+        }
+        Text { text: "done"; font: bodyB; fontSize: 14; color: paper; background: ink; align: center; fill: width; radius: 10; padding: [10, 5]; maxLines: 1; onTap: dSet = false }
+      }
+    }
+  }
+
+  Box {
+    fill: true
+    Column {
+      fill: true
+      gap: 8
+      padding: [14, 8, 14, 12]
+      // The masthead, boxed like Subnet Home's: a strip of chips, the name, a button under it.
+      Column {
+        fill: width
+        gap: 6
+        padding: [12, 10]
+        border: 1
+        borderColor: ink
+        radius: 10
+        Text { text: "Subnet App Drawer"; font: headline; fontSize: 26; fontWeight: 900; color: ink; align: center; fill: width; maxLines: 1 }
+      }
+      // The menu button under the header box: clearly named buttons for the stores and both settings.
+      Row {
+        fill: width
+        justify: center
+        Text { text: "☰ Menu"; font: bodyB; fontSize: 12; letterSpacing: 1; color: ink; border: 1; borderColor: ink; radius: 10; padding: [12, 5]; maxLines: 1; ripple: false; onTap: dMenu = true }
+        Popup {
+          visible: dMenu
+          onDismiss: dMenu = false
+          background: paper
+          border: 1
+          borderColor: ink
+          radius: 10
+          Column {
+            gap: 6
+            padding: [14, 12]
+            Text { text: "Linux store"; font: bodyB; fontSize: 13; color: ink; border: 1; borderColor: ink; radius: 10; padding: [12, 8]; maxLines: 1; ripple: false; fill: width; align: center; onTap: launcher("store:apps") }
+            Text { text: "Android store"; font: bodyB; fontSize: 13; color: ink; border: 1; borderColor: ink; radius: 10; padding: [12, 8]; maxLines: 1; ripple: false; fill: width; align: center; onTap: launcher("store") }
+            Text { text: "Launcher settings${num(d.updates, 0) > 0 ? " *" : ""}"; font: bodyB; fontSize: 13; color: ink; border: 1; borderColor: ink; radius: 10; padding: [12, 8]; maxLines: 1; ripple: false; fill: width; align: center; onTap: launcher("settings") }
+            Text { text: "App drawer settings"; font: bodyB; fontSize: 13; color: ink; border: 1; borderColor: ink; radius: 10; padding: [12, 8]; maxLines: 1; ripple: false; fill: width; align: center; onTap: { dMenu = false; dSet = true } }
+          }
+        }
+        DSet { }
+      }
+      if searching { Search { } } else { List { } }
+    }
+  }
+}

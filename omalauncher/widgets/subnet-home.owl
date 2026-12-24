@@ -1,0 +1,2201 @@
+face "Subnet Home" {
+  // The day's curious news, tech news and the week's best reads, set as an old newspaper: a New York
+  // daily, a Paris daily, Seoul's 申報 (1872) or Tokyo's 東京日日新聞 (1872). The WORKTREES menu at the
+  // foot picks the paper and its language (New York English, Paris French, Seoul Korean, Tokyo Japanese) and the news section.
+  meta { owl: 23; description: "Curious and tech set as an old newspaper: New York, Paris, Seoul or Tokyo, in English, French, Korean or Japanese"; version: "5.48"; license: "MIT"; category: "news" }
+  page: 0
+  edge: true
+
+  requires { pacman: ["python", "jq", "findutils", "sqlite", "iproute2", "iputils", "gawk", "qrencode"] }
+
+  source now = clock every 1m
+  source bat = android.battery
+  source al = android.alarm
+  source cal = android.calendar
+  source wx = http("https://wttr.in/?format=j1") every 30m timeout 10s json
+  source nof = android.notifications
+  source mus = android.media
+  source hp = android.airpods
+  source tsloc = cmd('if a=$(ip -br -4 addr 2>/dev/null); then echo "$a" | awk \'{split($3, a, "/"); split(a[1], o, "."); if (o[1] == 100 && o[2] >= 64 && o[2] < 128) {print a[1]; exit}}\' ; else echo unavailable; fi') every 10s
+  source tshoph = cmd('tracepath -n -m 1 1.1.1.1 2>/dev/null | awk \'$1 == "1:" {print $2; exit}\'') every 20s
+  source tspub = http("https://ipinfo.io/json") every 5m timeout 10s json
+  // The bitcoin price of life, from Coinbase like the bitcoin widget: spot every 30 s, 15-minute candles.
+  source btcSpot = http("https://api.coinbase.com/v2/prices/BTC-USD/spot") every 30s timeout 10s json
+  source btcCandles = http("https://api.exchange.coinbase.com/products/BTC-USD/candles?granularity=900") every 5m timeout 15s json
+  // The architect's vCard as a QR code, like the vcard widget draws it.
+  // The vCard behind By The Architect, with every feature of the vcard widget: the details are
+  // editable in the popup and kept across restarts, prefilled with the architect's own.
+  state archName = "The Architect" persist
+  state archOrg = "Subnet Home" persist
+  state archRole = "" persist
+  state archTel = "" persist
+  state archMail = "" persist
+  state archSite = "https://github.com/CogitoGITHUB/subnet" persist
+  state archEdit = false
+  let archNameF = replace(archName, "\n", " ")
+  let archOrgF = replace(archOrg, "\n", " ")
+  let archRoleF = replace(archRole, "\n", " ")
+  let archTelF = replace(archTel, "\n", " ")
+  let archMailF = replace(archMail, "\n", " ")
+  let archSiteF = replace(archSite, "\n", " ")
+  let archFilled = archNameF != "" || archOrgF != "" || archRoleF != "" || archTelF != "" || archMailF != "" || archSiteF != ""
+  let archLabel = archNameF != "" ? archNameF : archOrgF != "" ? archOrgF : archTelF != "" ? archTelF : archMailF != "" ? archMailF : archSiteF != "" ? archSiteF : ""
+  let archFn = replace(replace(replace(archLabel, "\\", "\\\\"), ",", "\\,"), ";", "\\;")
+  let archOrgT = replace(replace(replace(archOrgF, "\\", "\\\\"), ",", "\\,"), ";", "\\;")
+  let archRoleT = replace(replace(replace(archRoleF, "\\", "\\\\"), ",", "\\,"), ";", "\\;")
+  let archFields = ["BEGIN:VCARD", "VERSION:3.0"] + ["FN:" + archFn] + (archOrgF != "" && archOrgF != archLabel ? ["ORG:" + archOrgT] : []) + (archRoleF != "" ? ["TITLE:" + archRoleT] : []) + (archTelF != "" ? ["TEL:" + archTelF] : []) + (archMailF != "" ? ["EMAIL:" + archMailF] : []) + (archSiteF != "" ? ["URL:" + archSiteF] : []) + ["END:VCARD"]
+  let archCard = join(archFields + [""], "\n")
+  source archQr = cmd("printf %s ${sh(archCard)} | qrencode -t ASCII -l M -m 4 -o - | awk \"{o=\\\"\\\"; for(i=1;i<=length(\\\$0);i+=2){c=substr(\\\$0,i,1); o=o (c==\\\"#\\\" ? \\\"d\\\" : \\\".\\\")} print o}\"") every 1h
+  // The subnet console's session, for the paper's self advertisement.
+  source srv = cmd("pgrep -f '[c]onsole-server' >/dev/null && echo up || echo down") every 10s
+  source sty = cmd("cat /root/subnet/subnet-engine/engine-console/settings-tui/styles/active") every 1m
+  source dev = cmd("test -f ~/.local/state/console/dev-mode && echo on || echo off") every 10s
+  // Every language's three sections come live from that language's own feeds, fetched side by side.
+  // oddities and tech. Sad stories are left out of the curious ones.
+  source news = cmd("""
+    python3 - <<'EOF'
+    import re, json, html, gzip, urllib.request
+    import xml.etree.ElementTree as ET
+    from concurrent.futures import ThreadPoolExecutor
+    from email.utils import parsedate_to_datetime
+
+    def get(url):
+        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+        raw = urllib.request.urlopen(req, timeout=20).read()
+        return gzip.decompress(raw) if raw[:2] == b"\x1f\x8b" else raw
+
+    sad = re.compile(r"умер|умерл|скончал|погиб|ушёл из жизни|ушел из жизни|ушла из жизни|смерт|убий|убит|трагед|траур|похорон|авари|ДТП|пожар|рак[аеоу]? |раком|онколог|болезн|больниц"
+                     r"|қайтыс|қаза |қаза тап|өлтір|өлім|жерле|апат|өрт|қайғы|ауру"
+                     r"|\bdie[sd]?\b|\bdead\b|death|killed|murder|funeral|\bcrash|cancer|tragedy|tragic|stabbed|shot\b"
+                     r"|mort[es]?\b|décès|tué|assassin|funérailles|cancer|tragédie|accident|incendie|\bcrashe"
+                     r"|死[亡んだ]|死亡|殺人|殺害|事故|火災|がん\b|病気|葬式"
+                     r"|사망|죽음|살인|살해|사고|화재|암\b|질병|장례", re.I)
+    clean = lambda s: html.unescape(re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", s))).strip()
+    def quotes(s, lang):
+        return s if lang in ("en", "ja", "ko") else re.sub(r'[“”"]([^“”"]*)[“”"]', r"«\1»", s)
+    def dots(text):
+        return text + "…" if text and not text.endswith((".", "!", "?", "»", "…", '"', "”")) else text
+    months = {
+        "fr": "janvier février mars avril mai juin juillet août septembre octobre novembre décembre".split(),
+        "ja": "1月 2月 3月 4月 5月 6月 7月 8月 9月 10月 11月 12月".split(),
+        "ko": "1월 2월 3월 4월 5월 6월 7월 8월 9월 10월 11월 12월".split(),
+        "en": "January February March April May June July August September October November December".split(),
+    }
+
+    # A feed's items in its own order: newest first for news, best first for a top. Tags are matched
+    # by local name, so RSS 1.0 feeds (namespaced items, dc:date) work too.
+    def rss(url, name, lang, ranked=False, calm=False):
+        def local(tag):
+            return tag.split("}")[-1]
+        def txt(it, *names):
+            for el in it:
+                if local(el.tag) in names:
+                    return el.text or ""
+            return ""
+        out = []
+        for it in ET.fromstring(get(url)).iter():
+            if local(it.tag) != "item":
+                continue
+            d = txt(it, "description")
+            img = None
+            for el in it:
+                if local(el.tag) in ("enclosure", "thumbnail", "content") and el.get("url") and (el.get("type") or el.get("medium") or "image").startswith("image"):
+                    img = el.get("url")
+                    break
+            if not img:
+                i = re.search(r'<img[^>]*src="(https://[^"]+)"', d)
+                img = i.group(1) if i else None
+            text = quotes(re.sub(r"\s*Читать (далее|дальше).*$", "", clean(d)), lang)
+            if text.startswith(("Article URL", "http")):
+                text = ""
+            if len(text) > 260:
+                text = text[:260].rsplit(" ", 1)[0].rstrip(",;:-— ") + "…"
+            title = quotes(clean(txt(it, "title")), lang)
+            publisher = txt(it, "source").strip()
+            if publisher and title.endswith(" - " + publisher):
+                title = title[:-(len(publisher) + 3)]
+            if "news.google.com" in url:
+                text = ""
+            if calm and sad.search(title + " " + text):
+                continue
+            try:
+                t = parsedate_to_datetime(txt(it, "pubDate") or txt(it, "date"))
+                when = "%d %s" % (t.day, months[lang][t.month - 1]) + ("" if ranked else " %02d:%02d" % (t.hour, t.minute))
+            except Exception:
+                when = ""
+            who = txt(it, "creator").strip()
+            link = txt(it, "link").strip() or txt(it, "guid").strip()
+            row = {"title": title, "text": dots(text), "time": when,
+                   "src": name + (", " + who if who and ranked else ""),
+                   "img": img if img and img.startswith("https://") else None,
+                   "link": link}
+            if ranked:
+                row["rank"] = len(out) + 1
+            out.append(row)
+        return out[:100]
+
+    # Google News: the top-stories feed alone only carries ~35 items, so merge in the topic
+    # feeds and dedupe by title, so the Exposed articles count can actually reach its max.
+    def gnews(lang, h, g, ce):
+        urls = ["https://news.google.com/rss?hl=%s&gl=%s&ceid=%s:%s" % (h, g, g, ce)]
+        for t in ("WORLD", "BUSINESS", "TECHNOLOGY", "ENTERTAINMENT", "SPORTS", "SCIENCE", "HEALTH"):
+            urls.append("https://news.google.com/rss/headlines/section/topic/%s?hl=%s&gl=%s&ceid=%s:%s" % (t, h, g, g, ce))
+        out, seen = [], set()
+        for u in urls:
+            try:
+                rows = rss(u, "Google News", lang)
+            except Exception:
+                rows = []
+            for r in rows:
+                if r["title"] not in seen:
+                    seen.add(r["title"])
+                    out.append(r)
+        return out[:100]
+
+    jobs = {
+        "en.curious": lambda: rss("https://feeds.skynews.com/feeds/rss/strange.xml", "Subnet Home", "en", calm=True),
+        "en.it": lambda: rss("https://feeds.arstechnica.com/arstechnica/index", "Subnet Home", "en"),
+        "en.best": lambda: rss("https://hnrss.org/best", "Subnet Home", "en", ranked=True),
+        "en.gnews": lambda: gnews("en", "en-US", "US", "en"),
+        "fr.curious": lambda: rss("https://www.futura-sciences.com/rss/actualites.xml", "Subnet Home", "fr", calm=True),
+        "fr.it": lambda: rss("https://next.ink/feed/", "Subnet Home", "fr"),
+        "fr.best": lambda: rss("https://www.numerama.com/feed/", "Subnet Home", "fr", ranked=True),
+        "fr.gnews": lambda: gnews("fr", "fr", "FR", "fr"),
+        "ja.curious": lambda: rss("https://gigazine.net/news/rss_2.0/", "Subnet Home", "ja", calm=True),
+        "ja.it": lambda: rss("https://rss.itmedia.co.jp/rss/2.0/news_bursts.xml", "Subnet Home", "ja"),
+        "ja.best": lambda: rss("https://b.hatena.ne.jp/hotentry/it.rss", "Subnet Home", "ja", ranked=True),
+        "ja.gnews": lambda: gnews("ja", "ja", "JP", "ja"),
+        "ko.curious": lambda: rss("https://rss.etnews.com/Section901.xml", "Subnet Home", "ko", calm=True),
+        "ko.it": lambda: rss("https://rss.etnews.com/Section903.xml", "Subnet Home", "ko"),
+        "ko.best": lambda: rss("https://www.yna.co.kr/rss/news.xml", "Subnet Home", "ko", ranked=True),
+        "ko.gnews": lambda: gnews("ko", "ko", "KR", "ko"),
+        "en.hn": lambda: rss("https://hnrss.org/frontpage", "Hacker News", "en"),
+    }
+    def run(f):
+        try:
+            return f()
+        except Exception:
+            return []
+    with ThreadPoolExecutor(8) as pool:
+        done = dict(zip(jobs, pool.map(run, jobs.values())))
+    res = {"en": {}, "fr": {}, "ja": {}, "ko": {}}
+    for key, rows in done.items():
+        lang, sec = key.split(".")
+        res[lang][sec] = rows
+    for lang in ("fr", "ja", "ko"):
+        res[lang]["hn"] = res["en"].get("hn", [])
+    print(json.dumps(res, ensure_ascii=False))
+    EOF
+  """) every 30m json timeout 90s
+
+  state tabD = 3 persist
+
+  // Which old paper the page is set as, picked with the buttons at the foot.
+  state lookP = 0 persist
+  // The city also sets the Steam store region, so game prices come in its own currency.
+  let cc = get(["us", "fr", "cn", "jp"], lookP, "us")
+  source deals = http("https://store.steampowered.com/api/featuredcategories?l=english&cc=${enc(cc)}") every 24h json
+  // CVE records from the NIST NVD API, last 24 hours, 15-minute buckets keep the URL stable.
+  let bucket = (now ?? 0) - ((now ?? 0) % 900)
+  let startSec = max(bucket - 86400, 0)
+  let startIso = "${fmtTime(startSec, "yyyy-MM-dd", "UTC")}T${fmtTime(startSec, "HH:mm:ss", "UTC")}.000"
+  let endIso = "${fmtTime(bucket, "yyyy-MM-dd", "UTC")}T${fmtTime(bucket, "HH:mm:ss", "UTC")}.000"
+  source nvd = http(now == null ? null : "https://services.nvd.nist.gov/rest/json/cves/2.0?pubStartDate=${enc(startIso)}&pubEndDate=${enc(endIso)}&resultsPerPage=60") every 30m json timeout 15s status
+  // The AI chats: opencode sessions only, from the ai-hub face, for the worktrees menu.
+  source cfg = file("~/.config/omalauncher/ai-hub.json") json
+  source h = cmd("""
+    now=$(date +%s); day=$(date -d 00:00 +%s)
+
+    # opencode likewise; parent_id marks a sub-agent's session, which isn't one you resume
+    ocdb=~/.local/share/opencode/opencode.db
+    oc='[]'
+    if [ -f "$ocdb" ]; then
+      oc=$(sqlite3 -readonly "$ocdb" "select json_group_array(json_object(
+        'agent','opencode','id',id,'dir',directory,'file','','kind','chat','subject','',
+        'n',(select count(*) from session_message m where m.session_id = s.id),
+        'start',time_created/1000,'last',time_updated/1000,
+        'label',substr(coalesce(nullif(title,''),slug),1,150)))
+        from session_v2 s where s.parent_id is null and s.time_archived is null;" 2>/dev/null)
+      [ -n "$oc" ] || oc='[]'
+    fi
+
+    jq -nc --argjson oc "$oc" --argjson now "$now" --argjson day "$day" --arg home "$HOME" '
+      $oc | map(select(.id != "")) | sort_by(-.last)
+      | { total: length,
+          today: ([.[] | select(.start >= $day)] | length), day: $day,
+          prompts: ([.[].n] | add // 0),
+          live: ([.[] | select(.last > $now - 300)] | length),
+          agents: ([.[].agent] | unique | length),
+          dir: (.[0].dir // $home),
+          sessions: (.[0:60]) }'
+  """) every 2m json timeout 30s
+  // Jumping the page to an item: a city tap sets it to 0 (the head), a press resets it to -1.
+  state top = -1
+  // The last touch on the foot of the page, to tell a swipe up there from a plain scroll.
+  state touchY = 0
+  state touchFrom = 0
+  // What the page shows under the masthead, picked from the worktrees menu: the news, or a worktree like the game deals.
+  state mode = "news" persist
+  state wmenu = false
+  state wsub = ""
+  state eink = false persist
+  // Which CVE severities to show; "" = automatic (0-day if any, else critical).
+  state cveF = "" persist
+  // How many articles / games / CVE records the page exposes at once.
+  state showN3 = 20 persist
+  state musSize = 140 persist
+  state musSet = false
+  state musArt = "auto" persist
+  state musEq = true persist
+  state musActs = true persist
+  state musStep = 10 persist
+  state musFill = false persist
+  // The headphones box is off until switched on in the music settings.
+  state musHp = false persist
+  state hpLastLeft = null persist
+  state hpLastRight = null persist
+  state hpLastCase = null persist
+  state hpLastName = null persist
+  state hpWant = null
+  state hpShown = null
+  state hpWantTicks = 0
+
+  on hp first {
+    if value.connected {
+      if value.left != null { hpLastLeft = value.left }
+      if value.right != null { hpLastRight = value.right }
+      if value.case != null { hpLastCase = value.case }
+      hpLastName = value.model ?? value.name
+    }
+  }
+  on hp.mode {
+    if hpWant == null || value == hpWant { hpShown = value }
+  }
+  every 1s {
+    if hpWant != null {
+      hpWantTicks = hpWantTicks + 1
+      if hpWantTicks >= 3 { hpWant = null; hpShown = hp.mode }
+    }
+  }
+  state tsPop = false
+  state btcPop = false
+  state archPop = false
+  let musHas = mus != null && mus.title != null
+  let musSub = musHas && mus.artist != null && mus.album != null && mus.artist != "" && mus.album != "" ? "${mus.artist} · ${mus.album}" : musHas && mus.artist != null && mus.artist != "" ? mus.artist : musHas && mus.album != null && mus.album != "" ? mus.album : ""
+  let musDur = musHas ? num(mus.duration, 0) : 0
+  let musPos = musHas ? num(mus.position, 0) : 0
+  let musPct = musHas && musDur > 0 ? min(100, max(0, round(musPos * 100 / musDur))) : 0
+  let musPosText = "${floor(musPos / 60)}:${pad(floor(musPos % 60), 2)}"
+  let musDurText = "${floor(musDur / 60)}:${pad(floor(musDur % 60), 2)}"
+
+
+  let btcDay = reverse(take(btcCandles ?? [], 96))
+  let btcPrices = btcDay.map(c => c[4])
+  let btcPx = num(btcSpot.data.amount, null) ?? last(btcPrices)
+  let btcOpen = len(btcDay) > 0 ? first(btcDay)[3] : null
+  let btcChg = btcPx != null && btcOpen ? (btcPx - btcOpen) / btcOpen * 100 : null
+  let btcUp = btcChg == null || btcChg >= 0
+  let btcLo = len(btcDay) > 0 ? min(btcDay.map(c => c[1])) : null
+  let btcHi = len(btcDay) > 0 ? max(btcDay.map(c => c[2])) : null
+  let btcChgText = btcChg == null ? "…" : (btcUp ? "▲ " : "▼ ") + fixed(abs(btcChg), 2) + "%"
+  let btcPxText = btcPx == null ? "…" : "$" + floor(round(btcPx) / 1000) + "," + pad(round(btcPx) % 1000, 3, "0")
+  let btcRange = btcLo == null ? "" : "24h " + round(btcLo / 1000, 1) + "k–" + round(btcHi / 1000, 1) + "k"
+  let btcDiff = btcPx != null && btcOpen ? btcPx - btcOpen : null
+  let btcDiffText = btcDiff == null ? "" : (btcDiff >= 0 ? "+$" : "-$") + floor(abs(round(btcDiff)) / 1000) + "," + pad(abs(round(btcDiff)) % 1000, 3, "0")
+  let btcOpenText = btcOpen == null ? "…" : "$" + floor(round(btcOpen) / 1000) + "," + pad(round(btcOpen) % 1000, 3, "0")
+  let btcLoText = btcLo == null ? "…" : "$" + floor(round(btcLo) / 1000) + "," + pad(round(btcLo) % 1000, 3, "0")
+  let btcHiText = btcHi == null ? "…" : "$" + floor(round(btcHi) / 1000) + "," + pad(round(btcHi) % 1000, 3, "0")
+  let archRows = lines(archQr)
+  let tsIpOk = tsloc != null && tsloc != "unavailable"
+  let tsOn = tsIpOk && tsloc != ""
+  let tsExit = !tsOn ? "—" : tshoph == null || tshoph == "" ? "…" : tshoph
+  let tsPlace = tspub.ip == null ? "" : "${tspub.ip}  ·  ${tspub.city ?? "?"}, ${tspub.country ?? "?"}"
+  // How many chats the chats page shows; it has its own count and a show-more button, not the exposed count.
+  state chatWho = "ai" persist
+  state priv = false persist
+  // The city picked at the foot sets the paper and the news' language together.
+  let L = lookP == 0 ? "en" : lookP == 1 ? "fr" : lookP == 2 ? "ko" : "ja"
+
+  // Tell the info deck and the app drawer which language home is speaking.
+  source langW = cmd("printf %s ${L} > ~/.config/omalauncher/subnet-lang") every 10s
+
+  // What's read in the reader's language whichever paper is open: the sections' names, the notes and,
+  // for the Seoul and Tokyo papers, the lines under their names and their notices.
+  let texts = {
+    en: {
+      tabs: ["Curiosities", "Technology", "Best reads", "Google News", "Hacker News"],
+      none: ["Nothing curious to report today.", "All quiet in the world of technology.", "Nothing in the best reads today.", "Google News is silent today.", "Hacker News is silent today."],
+      loading: "The compositors are setting the type…", saysPre: "from", saysPost: "",
+      colophon: "Printed by Subnet Home · pull down for a fresh edition",
+      update: "UPDATE", swipeDown: "SWIPE DOWN TO UPDATE", swipeUp: "SWIPE UP FOR APPS", selfAd: "SELF ADVERTISING", notif: "NOTIFICATIONS", city: "Language", pics: "Pictures", eink: "E-ink", real: "Real photo", worktrees: "WORKTREES", worktree: "WORKTREE", newsMode: "Accueil", deals: "Jeux en promo", free: "GRATUIT", nodeals: "Aucune promo aujourd'hui.", cve: "Avis CVE", nocve: "Aucun nouveau CVE ces dernières 24 heures.", worktrees: "WORKTREES", worktree: "WORKTREE", newsMode: "Home", deals: "Game Deals", free: "FREE", nodeals: "No deals today.", cve: "CVE records", nocve: "No new CVEs in the last 24 hours.", exposed: "Exposed articles", music: "Music", nothing: "nothing playing", smaller: "Smaller", bigger: "Bigger", settings: "Settings", done: "Done", hp: "Headphones", hpAllow: "tap to allow bluetooth", hpNeed: "needs android 17", hpOff: "not connected", hpL: "Left", hpR: "Right", hpC: "Case", hpH: "Headset", hpChg: "charging", hpEar: "in ear", hpCaseS: "in case", hpOut: "out", hpOffM: "Off", hpTrM: "Transparency", hpAdM: "Adaptive", hpConn: "Connect",  art: "Artwork", auto: "Auto", photo: "Photo", vinyl: "Vinyl", step: "Seek step", eq: "Equalizer", acts: "App actions", fillL: "Filled background", reset: "Reset", chats: "Conversations", nochats: "No chats found.", human: "Human", privB: "Privacy", more: "SHOW MORE",
+      server: "server", style: "style", dev: "dev",
+      cry: ["EXTRAORDINARY!", "LATEST BY TELEGRAPH", "THE WEEK'S FINEST", "GOOGLE NEWS", "HACKER NEWS"], tops: ["No. I", "No. II", "No. III", "No. IV", "No. V"],
+      dateLoc: "en-US", datePatT: "EEEE, MMMM d",
+      day: {open: "It was ", openEnd: ".", outPre: " Outside it was ", outMid: "°, and ", outEnd: ".",
+        sky: ["the sky was clear", "the sky was grey", "there was fog", "there was thunder", "it was snowing", "it was raining"],
+        noCal: " What the day brings was not asked of the calendar yet.", nothingP: " Nothing else was planned.",
+        dayPre: " It was the day of “", dayPost: "”.", atPre: " At ", atMid: " there was “", atPost: "”.",
+        alarmPre: " The alarm was set for ", alarmPost: ".",
+        battChgPre: " The battery had reached ", battChgMid: " per cent and was still filling.", battPre: " The battery stood at ", battPost: " per cent."},
+      ny: {sub: "", censor: "AND GENERAL ADVERTISER", motto: "Truth, Trade and the Telegraph", motto2: "", place: "New York", cityL: "IP UNKNOWN", since: "By The Architect", cityR: "PRICE OF LIFE", terms: ["Yearly", "Half-year", "Single copy"]},
+      par: {sub: "", censor: "AND GENERAL ADVERTISER", motto: "Truth, Trade and the Telegraph", motto2: "", place: "Paris", cityL: "IP UNKNOWN", since: "By The Architect", cityR: "PRICE OF LIFE", terms: ["Yearly", "Half-year", "Single copy"],
+           ads: ["Fine Bordeaux wines by the case, delivered anywhere in Paris.", "French soap scented with lavender, for face and hands. Rue de la Paix.", "The new safety bicycle — learn in an afternoon. Lessons at the Bois."]},
+      cn: {sub: "SHEN BAO", cityR: "SEOUL", censor: "THE SHUN PAO · SEOUL NEWS", motto2: "all the news under heaven on a single sheet", motto: "All the news under heaven, on a single sheet", place: "Seoul", cityL: "SEOUL", since: "Founded 1872", terms: ["Single copy", "Monthly", "Yearly"],
+           ads: ["The finest Fujian oolong, straight off the junk. The shop by Waibaidu Bridge.", "Pills for fever and dry cough. The pharmacy on Nanking Road, ask for the owner.", "Steamers to Ningbo daily, leaving the wharf before six."]},
+      jp: {sub: "TOKYO NICHI-NICHI", cityR: "TOKYO", censor: "THE TOKYO NICHI NICHI SHIMBUN", motto2: "civilization and enlightenment", motto: "Civilization and Enlightenment", place: "Tokyo", cityL: "TOKYO", since: "Founded 1872", terms: ["Single copy", "Monthly", "Yearly"],
+           ads: ["Imported soap for face and hands, scented with rose. Ginza, the shop across the bridge.", "Rickshaws to Shimbashi station at any hour, five sen. Ask at the Asakusa gate.", "Fresh milk for your morning tea, delivered in bottles. The farm at Tsukiji."]}
+    },
+    fr: {
+      tabs: ["Curiosités", "Technologie", "Le meilleur", "Google News", "Hacker News"],
+      none: ["Rien de curieux à signaler aujourd'hui.", "Le monde de la technologie est calme aujourd'hui.", "Rien de meilleur aujourd'hui.", "Google News est silencieux aujourd'hui.", "Hacker News est silencieux aujourd'hui."],
+      loading: "Les compositeurs assemblent les caractères…", saysPre: "selon", saysPost: "",
+      colophon: "Imprimé par Subnet Home · tirez vers le bas pour une édition fraîche",
+      update: "MAJ", swipeDown: "TIREZ VERS LE BAS · MAJ", swipeUp: "GLISSER POUR LES APPS ↑", selfAd: "NOTRE PUBLICITÉ", notif: "NOTIFICATIONS", worktrees: "WORKTREES", worktree: "WORKTREE", newsMode: "Accueil", deals: "Jeux en promo", free: "GRATUIT", nodeals: "Aucune promo aujourd'hui.", cve: "Avis CVE", nocve: "Aucun nouveau CVE ces dernières 24 heures.", exposed: "Articles affichés", music: "Musique", nothing: "rien en lecture", smaller: "Plus petit", bigger: "Plus grand", settings: "Réglages", done: "Terminé", hp: "Écouteurs", hpAllow: "toucher pour autoriser le bluetooth", hpNeed: "nécessite android 17", hpOff: "non connecté", hpL: "Gauche", hpR: "Droite", hpC: "Boîtier", hpH: "Casque", hpChg: "en charge", hpEar: "dans l'oreille", hpCaseS: "dans le boîtier", hpOut: "dehors", hpOffM: "Arrêt", hpTrM: "Transparence", hpAdM: "Adaptatif", hpConn: "Connecter",  art: "Pochette", auto: "Auto", photo: "Photo", vinyl: "Vinyle", step: "Pas de recherche", eq: "Égaliseur", acts: "Actions de l'app", fillL: "Fond plein", reset: "Réinitialiser", chats: "Conversations", nochats: "Aucune conversation trouvée.", human: "Humain", privB: "Confidentialité", more: "VOIR PLUS", city: "Langue", pics: "Images", eink: "E-ink", real: "Photo réelle",
+      server: "serveur", style: "style", dev: "dév.",
+      cry: ["EXTRAORDINAIRE !", "DERNIÈRES NOUVELLES PAR TÉLÉGRAPHE", "LE MEILLEUR DE LA SEMAINE", "GOOGLE NEWS", "HACKER NEWS"], tops: ["Nº I", "Nº II", "Nº III", "Nº IV", "Nº V"],
+      dateLoc: "fr-FR", datePatT: "EEEE d MMMM",
+      day: {open: "C’était le ", openEnd: ".", outPre: " Dehors il faisait ", outMid: "°, et ", outEnd: ".",
+        sky: ["le ciel était dégagé", "le ciel était gris", "il y avait du brouillard", "il y avait de l’orage", "il neigeait", "il pleuvait"],
+        noCal: " On n’avait pas encore demandé au calendrier ce que le jour réservait.", nothingP: " Aucun autre projet n’était prévu.",
+        dayPre: " C’était le jour de « ", dayPost: " ».", atPre: " À ", atMid: ", il y avait « ", atPost: " ».",
+        alarmPre: " L’alarme était réglée pour ", alarmPost: ".",
+        battChgPre: " La batterie avait atteint ", battChgMid: " pour cent et se remplissait encore.", battPre: " La batterie était à ", battPost: " pour cent."},
+      ny: {sub: "", censor: "ET PUBLICITÉ GÉNÉRALE", motto: "Vérité, Commerce et Télégraphe", motto2: "", place: "New York", cityL: "IP INCONNUE", since: "Par l’Architecte", cityR: "PRIX DE LA VIE", terms: ["Annuel", "Semestriel", "Exemplaire"]},
+      par: {sub: "", censor: "ET PUBLICITÉ GÉNÉRALE", motto: "Vérité, Commerce et Télégraphe", motto2: "", place: "Paris", cityL: "IP INCONNUE", since: "Par l’Architecte", cityR: "PRIX DE LA VIE", terms: ["Annuel", "Semestriel", "Exemplaire"],
+           ads: ["Grands vins de Bordeaux par caisse, livrés partout à Paris.", "Savon français parfumé à la lavande, pour le visage et les mains. Rue de la Paix.", "Le nouveau vélo de sûreté — apprenez en un après-midi. Leçons au Bois."]},
+      cn: {sub: "SHEN BAO", cityR: "SEOUL", censor: "THE SHUN PAO · SEOUL NEWS", motto2: "toutes les nouvelles sous le ciel sur une seule feuille", motto: "Toutes les nouvelles sous le ciel, sur une seule feuille", place: "Seoul", cityL: "SEOUL", since: "Fondé en 1872", terms: ["Exemplaire", "Mensuel", "Annuel"],
+           ads: ["Le plus fin oolong du Fujian, tout droit sorti de la jonque. La boutique près du pont de Waibaidu.", "Pilules contre la fièvre et la toux sèche. La pharmacie de la route de Nanking, demandez le patron.", "Vapeurs pour Ningbo tous les jours, départ du quai avant six heures."]},
+      jp: {sub: "TOKYO NICHI-NICHI", cityR: "TOKYO", censor: "THE TOKYO NICHI NICHI SHIMBUN", motto2: "civilisation et lumières", motto: "Civilisation et lumières", place: "Tokyo", cityL: "TOKYO", since: "Fondé en 1872", terms: ["Exemplaire", "Mensuel", "Annuel"],
+           ads: ["Savon importé pour le visage et les mains, parfum de rose. Ginza, la boutique de l'autre côté du pont.", "Rickshaws pour la gare de Shimbashi à toute heure, cinq sen. Demandez à la porte d'Asakusa.", "Lait frais pour votre thé du matin, livré en bouteilles. La ferme de Tsukiji."]}
+    },
+    ja: {
+      tabs: ["珍報", "テクノロジー", "週間ベスト", "Googleニュース", "Hacker News"],
+      none: ["今日は珍しいニュースはありません。", "今日のテクノロジーの世界は静かです。", "今日は週間ベストはありません。", "今日はGoogleニュースはありません。", "今日はHacker Newsはありません。"],
+      loading: "植字工が活字を組んでいます…", saysPre: "", saysPost: "より",
+      colophon: "Subnet Home が印刷 · 下にスワイプで最新号を",
+      update: "更新", swipeDown: "下にスワイプで更新", swipeUp: "上にスワイプでアプリ", selfAd: "自己広告", notif: "通知", city: "言語", pics: "写真", eink: "電子インク", real: "実際の写真", worktrees: "ワークツリー", worktree: "ワークツリー", newsMode: "ホーム", deals: "ゲームセール", free: "無料", nodeals: "今日はセールはありません。", cve: "CVE情報", nocve: "過去24時間に新しいCVEはありません。", exposed: "表示件数", music: "音楽", nothing: "再生中なし", smaller: "小さく", bigger: "大きく", settings: "設定", done: "完了", hp: "ヘッドホン", hpAllow: "タップでBluetoothを許可", hpNeed: "Android 17が必要", hpOff: "未接続", hpL: "左", hpR: "右", hpC: "ケース", hpH: "ヘッドセット", hpChg: "充電中", hpEar: "装着中", hpCaseS: "ケース内", hpOut: "外", hpOffM: "オフ", hpTrM: "透過", hpAdM: "適応", hpConn: "接続",  art: "アートワーク", auto: "自動", photo: "写真", vinyl: "レコード", step: "シーク間隔", eq: "イコライザー", acts: "アプリの操作", fillL: "背景を塗りつぶす", reset: "リセット", chats: "会話", nochats: "チャットが見つかりません。", human: "人", privB: "プライバシー", more: "さらに表示",
+      server: "サーバー", style: "スタイル", dev: "開発",
+      cry: ["珍報！", "最新電報ニュース", "週間ベスト", "Googleニュース", "Hacker News"], tops: ["第I号", "第II号", "第III号", "第IV号", "第V号"],
+      dateLoc: "ja-JP", datePatT: "M月d日EEEE",
+      day: {open: "", openEnd: "でした。", outPre: "外は", outMid: "°で、", outEnd: "。",
+        sky: ["空は晴れていました", "空は曇っていました", "霧が出ていました", "雷がありました", "雪が降っていました", "雨が降っていました"],
+        noCal: "その日の予定はまだカレンダーに聞いていませんでした。", nothingP: "他に予定はありませんでした。",
+        dayPre: "「", dayPost: "」の日でした。", atPre: "", atMid: "に「", atPost: "」がありました。",
+        alarmPre: "目覚ましは", alarmPost: "に設定されていました。",
+        battChgPre: "バッテリーは", battChgMid: "パーセントまで充電され、まだ充電中でした。", battPre: "バッテリーは", battPost: "パーセントでした。"},
+      ny: {sub: "", censor: "兼広告新聞", motto: "真実、貿易、電報", motto2: "", place: "ニューヨーク", cityL: "IP不明", since: "建築家による", cityR: "命の値段", terms: ["年間", "半年", "一部"]},
+      par: {sub: "", censor: "兼広告新聞", motto: "真実、貿易、電報", motto2: "", place: "パリ", cityL: "IP不明", since: "建築家による", cityR: "命の値段", terms: ["年間", "半年", "一部"],
+           ads: ["ボルドーの上質ワインをケースで、パリ市内どこへでも配達します。", "ラベンダーの香りのフランス石鹸。顔と手に。リュ・ド・ラ・ペ店。", "新型安全自転車——午後のうちに乗り方を覚えましょう。ブローニュの森でレッスン。"]},
+      cn: {sub: "申報", cityR: "서울", censor: "THE SHUN PAO · 서울新聞", motto2: "天下一統のニュースを一枚に", motto: "天下のニュースを一紙に", place: "서울", cityL: "서울", since: "1872年創刊", terms: ["一部", "月極", "年極"],
+           ads: ["福建の最高級ウーロン茶、ジャンク船から直送。ワイバイドゥ橋近くの店。", "熱と乾いた咳の薬。南京路の薬局、店主をお尋ねください。", "寧波行きの蒸気船は毎日、早朝六時前に出航。"]},
+      jp: {sub: "東京日日新聞", cityR: "東京", censor: "THE TOKYO NICHI NICHI SHIMBUN", motto2: "文明開化", motto: "文明開化", place: "東京", cityL: "東京", since: "明治5年創刊", terms: ["一部", "一ヶ月", "一年"],
+           ads: ["顔と手の輸入石鹸、バラの香り。銀座、橋の向こうの店。", "新橋駅行きの人力車はいつでも、五銭。浅草門でお尋ねください。", "朝のお茶のための新鮮なミルク、瓶で配達。築地の牧場。"]}
+    },
+    ko: {
+      tabs: ["이색 뉴스", "기술", "이번 주 최고", "Google 뉴스", "Hacker News"],
+      none: ["오늘은 이색 뉴스가 없습니다.", "오늘은 기술계가 조용합니다.", "오늘은 최고의 뉴스가 조용합니다.", "오늘은 Google 뉴스가 조용합니다.", "오늘은 Hacker News가 조용합니다."],
+      loading: "식자공이 활자를 맞추는 중…", saysPre: "", saysPost: " 전함",
+      colophon: "Subnet Home에서 인쇄 · 아래로 밀어 새 판 보기",
+      update: "업데이트", swipeDown: "아래로 스와이프해 업데이트", swipeUp: "위로 밀어 앱 열기", selfAd: "자체 광고", notif: "알림", city: "언어", pics: "사진", eink: "E-잉크", real: "실제 사진", worktrees: "워크트리", worktree: "워크트리", newsMode: "홈", deals: "게임 특가", free: "무료", nodeals: "오늘은 특가가 없습니다.", cve: "CVE 기록", nocve: "지난 24시간 동안 새 CVE가 없습니다.", exposed: "노출 기사", music: "음악", nothing: "재생 중 없음", smaller: "작게", bigger: "크게", settings: "설정", done: "완료", hp: "헤드폰", hpAllow: "탭하여 블루투스 허용", hpNeed: "android 17 필요", hpOff: "연결 안 됨", hpL: "왼쪽", hpR: "오른쪽", hpC: "케이스", hpH: "헤드셋", hpChg: "충전 중", hpEar: "착용 중", hpCaseS: "케이스 안", hpOut: "밖", hpOffM: "끔", hpTrM: "투명", hpAdM: "적응", hpConn: "연결",  art: "아트워크", auto: "자동", photo: "사진", vinyl: "바이닐", step: "탐색 간격", eq: "이퀄라이저", acts: "앱 동작", fillL: "배경 채우기", reset: "재설정", chats: "대화", nochats: "채팅이 없습니다.", human: "사람", privB: "프라이버시", more: "더 보기",
+      server: "서버", style: "스타일", dev: "개발",
+      cry: ["이색 소식!", "전보로 온 최신 소식", "이번 주의 최고", "Google 뉴스", "Hacker News"], tops: ["제I호", "제II호", "제III호", "제IV호", "제V호"],
+      dateLoc: "ko-KR", datePatT: "M월 d일 EEEE",
+      day: {open: "", openEnd: "이었습니다.", outPre: " 밖은 ", outMid: "°였고 ", outEnd: ".",
+        sky: ["하늘은 맑았습니다", "하늘은 흐렸습니다", "안개가 꼈습니다", "천둥이 쳤습니다", "눈이 내리고 있었습니다", "비가 내리고 있었습니다"],
+        noCal: " 그날의 일정은 아직 달력에 물어보지 못했습니다.", nothingP: " 다른 일정은 없었습니다.",
+        dayPre: " “", dayPost: "”인 날이었습니다.", atPre: " ", atMid: "에 “", atPost: "” 일정이 있었습니다.",
+        alarmPre: " 알람은 ", alarmPost: "으로 맞춰져 있었습니다.",
+        battChgPre: " 배터리는 ", battChgMid: "퍼센트까지 찼고 아직 충전 중이었습니다.", battPre: " 배터리는 ", battPost: "퍼센트였습니다."},
+      ny: {sub: "", censor: "겸 광고 신문", motto: "진실, 무역, 전보", motto2: "", place: "뉴욕", cityL: "IP 알 수 없음", since: "건축가에 의해", cityR: "삶의 가격", terms: ["연간", "반기", "낱부"]},
+      par: {sub: "", censor: "겸 광고 신문", motto: "진실, 무역, 전보", motto2: "", place: "파리", cityL: "IP 알 수 없음", since: "건축가에 의해", cityR: "삶의 가격", terms: ["연간", "반기", "낱부"],
+           ads: ["보르도 고급 와인 한 상자, 파리 어디든 배달합니다.", "라벤더 향 프랑스 비누, 얼굴과 손에. 뤼 드 라 파이 가게.", "새 안전 자전거 — 하룻밤이면 배웁니다. 불로뉴 숲에서 레슨."]},
+      cn: {sub: "SHEN BAO", cityR: "SEOUL", censor: "THE SHUN PAO · SEOUL NEWS", motto2: "천하의 뉴스를 한 장에", motto: "천하의 뉴스를 한 장에", place: "상하이", cityL: "상하이", since: "1872년 창간", terms: ["낱부", "월간", "연간"],
+           ads: ["정크선에서 막 도착한 최고급 푸젠 우롱차. 와이바이두 다리 근처 가게.", "열과 마른기침에 좋은 약. 난징로 약국, 주인을 찾으세요.", "매일 닝보행 기선, 새벽 여섯 시 전에 부두를 출발합니다."]},
+      jp: {sub: "TOKYO NICHI-NICHI", cityR: "TOKYO", censor: "THE TOKYO NICHI NICHI SHIMBUN", motto2: "문명개화", motto: "문명개화", place: "도쿄", cityL: "도쿄", since: "메이지 5년 창간", terms: ["낱부", "월간", "연간"],
+           ads: ["얼굴과 손을 위한 수입 비누, 장미 향. 긴자, 다리 건너편 가게.", "신바시 역으로 가는 인력거, 언제든 오 센. 아사쿠사 문에서 물어보세요.", "아침 차를 위한 신선한 우유, 병으로 배달. 츠키지의 목장."]}
+    }
+  }
+  let T = get(texts, L, texts.en)
+
+  let hpCon = hp.connected == true
+  let hpName = hp.model ?? hp.name ?? hpLastName ?? T.hp
+  let hpLeftB = hp.left ?? hpLastLeft
+  let hpRightB = hp.right ?? hpLastRight
+  let hpCaseB = hp.case ?? hpLastCase
+  let hpLeftDoing = hp.left == null ? "" : hp.left.charging ? T.hpChg : hp.left.inEar ? T.hpEar : hp.left.inCase ? T.hpCaseS : T.hpOut
+  let hpRightDoing = hp.right == null ? "" : hp.right.charging ? T.hpChg : hp.right.inEar ? T.hpEar : hp.right.inCase ? T.hpCaseS : T.hpOut
+  let hpCaseDoing = hp.case == null ? "" : hp.case.charging ? T.hpChg : T.hpCaseS
+  let hpAway = hp.supported != true ? T.hpNeed : hp.granted != true ? T.hpAllow : T.hpOff
+  let hpShownMode = hpShown ?? hp.mode
+  // The open paper's lines in the reader's language: the nameplate under its name, its motto, place, prices and city strip.
+  let P = lookP == 1 ? T.par : lookP == 2 ? T.cn : lookP == 3 ? T.jp : T.ny
+
+  let arabic = "https://raw.githubusercontent.com/google/fonts/main/ofl/amiri/Amiri-Bold.ttf"
+  let headline = "https://raw.githubusercontent.com/google/fonts/main/ofl/playfairdisplay/PlayfairDisplay%5Bwght%5D.ttf"
+  let body = "https://raw.githubusercontent.com/google/fonts/main/ofl/oldstandardtt/OldStandard-Regular.ttf"
+  let bodyI = "https://raw.githubusercontent.com/google/fonts/main/ofl/oldstandardtt/OldStandard-Italic.ttf"
+  let bodyB = "https://raw.githubusercontent.com/google/fonts/main/ofl/oldstandardtt/OldStandard-Bold.ttf"
+  let cyber = "https://raw.githubusercontent.com/google/fonts/main/ofl/orbitron/Orbitron%5Bwght%5D.ttf"
+  let cjk = "https://raw.githubusercontent.com/google/fonts/main/ofl/zenoldmincho/ZenOldMincho-Black.ttf"
+
+  // The papers. Each sets its own paper and ink, masthead, ornament, emblem, section names and notices;
+  // the stories under them are the same.
+  let styles = [
+    {
+      btn: "English", btnFont: bodyB,
+      paper: #ece7d9, paper2: #dcd4bf, ink: #151311, faded: #5d564c, rubric: #5a1a12, stain: #9b8b6c,
+      cityL: "IP UNKNOWN", since: "By The Architect", cityR: "PRICE OF LIFE",
+      name: "Subnet Home", nameFont: cyber, nameSize: 31, wideSize: 50,
+      sub: "", censor: "AND GENERAL ADVERTISER",
+      motto: "Truth, Trade and the Telegraph", mottoFont: bodyI, motto2: "",
+      earTop: "Registered", earBottom: "at the Post Office",
+      terms: [["Yearly", "$5.00"], ["Half-year", "$3.00"], ["Single copy", "1¢"]],
+      issuePre: "No. ", issuePost: "", place: "New York", lang: "en-US", datePat: "EEEE, MMMM d, yyyy", dateFont: body,
+      emblem: "crown", band: "rule", tabFont: bodyI,
+      pInk: #141210, pTone: #e9e4d6, stamp: "BY TELEGRAPH", vname: [],
+      tabs: [
+        {name: "Curiosities", top: "No. I", cry: "EXTRAORDINARY!", none: "Nothing curious to report today."},
+        {name: "Invention", top: "No. II", cry: "LATEST BY TELEGRAPH", none: "All quiet in the world of invention."},
+        {name: "Best reads", top: "No. III", cry: "THE WEEK'S FINEST", none: "Nothing in the best reads today."}
+      ],
+      loading: "The compositors are setting the type…", saysPre: "from", saysPost: "",
+      adLabel: "— advertisements —", adFont: headline,
+      ads: [
+        {head: "DR. MORROW'S TONIC", text: "Cures languor, low spirits and the river fog. Of all druggists, 25c the bottle."},
+        {head: "EXCURSIONS", text: "Coney Island & back by the Saturday steamboat, third class 10¢. Pier 6, departs 8.15."},
+        {head: "TYPE-WRITERS", text: "The new machine writes faster than any clerk. Demonstrations daily, 841 Broadway."},
+        {head: "ELECTRIC LIGHT", text: "Lamps fitted in town houses at moderate charge. Apply to the Edison Co., 105 Duane St."},
+        {head: "SUBSCRIBE!", text: "Subnet Home, delivered before breakfast. Yearly $5.00, half-year $3.00."}
+      ],
+      colophon: ""
+    },
+    {
+      btn: "Français", btnFont: bodyB,
+      paper: #eee9dc, paper2: #ddd2bd, ink: #171310, faded: #5d564c, rubric: #7a1f2b, stain: #9b8b6c,
+      cityL: "IP UNKNOWN", since: "By The Architect", cityR: "PRICE OF LIFE",
+      name: "Subnet Home", nameFont: headline, nameSize: 34, wideSize: 54,
+      sub: "", censor: "ET PUBLICITÉ GÉNÉRALE",
+      motto: "Vérité, Commerce et Télégraphe", mottoFont: bodyI, motto2: "",
+      earTop: "Enregistré", earBottom: "à la Poste",
+      terms: [["Annuel", "24 €"], ["Semestriel", "14 €"], ["Exemplaire", "1 €"]],
+      issuePre: "Nº ", issuePost: "", place: "Paris", lang: "fr-FR", datePat: "EEEE d MMMM yyyy", dateFont: body,
+      emblem: "crown", band: "rule", tabFont: bodyI,
+      pInk: #171310, pTone: #ece5d2, stamp: "PAR TÉLÉGRAPHE", vname: [],
+      tabs: [
+        {name: "Curiosités", top: "Nº I", cry: "EXTRAORDINAIRE !", none: "Rien de curieux à signaler aujourd'hui."},
+        {name: "Invention", top: "Nº II", cry: "DERNIÈRES NOUVELLES", none: "Le monde des inventions est calme."},
+        {name: "Best reads", top: "Nº III", cry: "LE MEILLEUR DE LA SEMAINE", none: "Rien de meilleur aujourd'hui."}
+      ],
+      loading: "Les compositeurs assemblent les caractères…", saysPre: "selon", saysPost: "",
+      adLabel: "— publicités —", adFont: headline,
+      ads: [],
+      colophon: ""
+    },
+    {
+      btn: "한국어", btnFont: bodyB,
+      paper: #f0e1c0, paper2: #e2cc9c, ink: #1a1410, faded: #6b5a43, rubric: #b3261e, stain: #b48a4a,
+      cityL: "서울", since: "同治壬申年創刊", cityR: "ШАНХАЙ",
+      name: "申 報", nameFont: cjk, nameSize: 60, wideSize: 78,
+      sub: "ШЭНЬ БАО", censor: "THE SHUN PAO · ШАНХАЙСКИЕ ВЕСТИ",
+      motto: "天下新聞 盡在一紙", mottoFont: cjk, motto2: "все вести Поднебесной — на одном листе",
+      earTop: "逐日", earBottom: "出版",
+      terms: [["零售", "八文"], ["月訂", "二百文"], ["年訂", "二千四百文"]],
+      issuePre: "第", issuePost: "號", place: "서울", lang: "zh-TW", datePat: "yyyy年M月d日 EEEE", dateFont: cjk,
+      emblem: "seal", band: "fret", tabFont: cjk,
+      pInk: #1a1410, pTone: #efdfbb, stamp: "號 外", vname: ["申", "報"],
+      tabs: [
+        {name: "Диковины", top: "趣聞", cry: "奇 聞", none: "Сегодня диковин нет."},
+        {name: "Техника", top: "科技", cry: "新 學", none: "В мире техники сегодня тихо."},
+        {name: "Best reads", top: "一週精選", cry: "一 週 精 選", none: "Nothing in the best reads today."}
+      ],
+      loading: "Наборщики складывают литеры…", saysPre: "по сообщению", saysPost: "",
+      adLabel: "— 告 白 —", adFont: cjk,
+      ads: [
+        {head: "茶 葉", text: "Лучший улун из Фуцзяни, прямо с джонки. Лавка у моста Вайбайду."},
+        {head: "藥 房", text: "Пилюли от лихорадки и сухой кашель. Аптека на Нанкин-роуд, спросить хозяина."},
+        {head: "輪 船", text: "Пароходы до Нинбо ежедневно, отход с пристани в шестом часу."},
+        {head: "書 局", text: "Новые книги и карты, переводы с европейского. Улица Сымалу, под фонарём."},
+        {head: "申 報", text: "Подписка на месяц — двести вэней. Доставка к дому с утренним разносчиком."}
+      ],
+      colophon: ""
+    },
+    {
+      btn: "日本語", btnFont: cjk,
+      paper: #f3ecdb, paper2: #e6dbc2, ink: #1b1b1f, faded: #5f5a55, rubric: #a3122a, stain: #a39272,
+      cityL: "東京", since: "明治五年創刊", cityR: "ТОКИО",
+      name: "東京日日新聞", nameFont: cjk, nameSize: 40, wideSize: 60,
+      sub: "ТОКИО НИТИ-НИТИ", censor: "THE TOKYO NICHI NICHI SHIMBUN",
+      motto: "文明開化", mottoFont: cjk, motto2: "просвещение и цивилизация",
+      earTop: "毎日", earBottom: "発行",
+      terms: [["一部", "一錢"], ["一ヶ月", "二十五錢"], ["一年", "三圓"]],
+      issuePre: "第", issuePost: "號", place: "東京", lang: "ja", datePat: "yyyy年M月d日 EEEE", dateFont: cjk,
+      emblem: "fuji", band: "waves", tabFont: cjk,
+      pInk: #1c2a52, pTone: #efe6cf, stamp: "號 外", vname: ["東", "京", "日", "日", "新", "聞"],
+      tabs: [
+        {name: "Курьёзы", top: "珍聞", cry: "珍 聞 奇 談", none: "Сегодня курьёзов нет."},
+        {name: "Техника", top: "技術", cry: "技 術 新 報", none: "В мире техники сегодня тихо."},
+        {name: "Best reads", top: "週間精選", cry: "今 週 の 精 選", none: "Nothing in the best reads today."}
+      ],
+      loading: "Наборщики складывают литеры…", saysPre: "по сообщению", saysPost: "",
+      adLabel: "— 廣 告 —", adFont: cjk,
+      ads: [
+        {head: "石 鹸", text: "Заморское мыло для лица и рук, аромат розы. Гинза, лавка «Сисэйдо» напротив моста."},
+        {head: "人 力 車", text: "Рикши к вокзалу Симбаси в любой час, за пять сэн. Спросить у ворот Асакусы."},
+        {head: "牛 乳", text: "Свежее молоко к утреннему чаю, доставка в бутылках. Ферма в Цукидзи."},
+        {head: "活 版 印 刷 所", text: "Печатаем визитные карточки и объявления новым шрифтом. Кёбаси, 3-й квартал."},
+        {head: "東 京 日 日", text: "Подписка на месяц — двадцать пять сэн. Газета у дверей с рассветом."}
+      ],
+      colophon: ""
+    }
+  ]
+  let S = styles[lookP] ?? styles[0]
+  // In the theme's colours only, black and white: the page is the theme's background, the ink its
+  // foreground, so the paper turns dark (or light) with the theme switcher.
+  let paper = background
+  let paper2 = background
+  let ink = foreground
+  let faded = alpha(foreground, 0.6)
+  let rubric = foreground
+  let pInk = foreground
+  let pTone = background
+  let stain = alpha(foreground, 0.08)
+
+  let keys = ["curious", "it", "best", "gnews", "hn"]
+  let sec = S.tabs[tabD] ?? S.tabs[0]
+  let wide = (tileWidth ?? 0) > (tileHeight ?? 1)
+  let ncols = wide ? 3 : 2
+  let stories = get(get(news, L, {}), keys[tabD] ?? "curious", [])
+  let lead = first(stories)
+  let games = take(deals.specials.items ?? [], showN3)
+  let cveRaw = nvd.ok ? (nvd.out.vulnerabilities ?? []) : []
+  let cves = reverse(cveRaw).map(entry => {
+    c: entry.cve,
+    m: entry.cve.metrics ?? {},
+    ds: entry.cve.descriptions ?? []
+  }).map(p => {
+    c: p.c,
+    metric: p.m.cvssMetricV40[0] ?? p.m.cvssMetricV31[0] ?? p.m.cvssMetricV30[0] ?? p.m.cvssMetricV2[0],
+    en: (p.ds.find(d => d.lang == "en") ?? p.ds[0]).value ?? "No description available."
+  }).map(r => {
+    id: r.c.id ?? "CVE",
+    score: r.metric.cvssData.baseScore ?? 0,
+    sev: (r.metric.cvssData.baseScore ?? 0) >= 9 ? "CRITICAL" : upper(r.metric.cvssData.baseSeverity ?? r.metric.baseSeverity ?? ((r.metric.cvssData.baseScore ?? 0) >= 7 ? "HIGH" : ((r.metric.cvssData.baseScore ?? 0) >= 4 ? "MEDIUM" : ((r.metric.cvssData.baseScore ?? 0) > 0 ? "LOW" : "NONE")))),
+    desc: r.en,
+    zero: contains(lower(r.en), "zero") || contains(lower(r.en), "0-day") || contains(lower(r.en), "0 day"),
+    pub: parseTime(r.c.published, null, "UTC")
+  })
+  let cveZero = cves.any(v => v.zero)
+  let cveEff = cveF != "" ? cveF : (cveZero ? "ZERO" : "CRITICAL")
+  let cveShown = take(cveEff == "ALL" ? cves : cves.filter(v => cveEff == "ZERO" ? v.zero : v.sev == cveEff), showN3)
+  let chatSessions = h.sessions ?? []
+  let chatFavs = cfg.favs ?? []
+  let chatNames = cfg.names ?? {}
+  let chatHidden = cfg.hidden ?? []
+  let chatVisible = chatSessions.filter(s => !contains(chatHidden, s.id))
+  let chatManual = cfg.order ?? []
+  let chatOrdered = len(chatManual) == 0 ? flatten([chatVisible.filter(s => contains(chatFavs, s.id)), chatVisible.filter(s => !contains(chatFavs, s.id))]) : flatten([chatVisible.filter(s => !contains(chatManual, s.id)), chatVisible.filter(s => contains(chatManual, s.id)).sortBy(s => indexOf(chatManual, s.id))])
+  let chatShown = take(chatOrdered, showN3)
+  // Human chats, the omazap way: unread WhatsApp notifications, one per chat.
+  let waPkgs = ["com.whatsapp", "com.whatsapp.w4b"]
+  let chatsH = (nof.items ?? []).filter(i => contains(waPkgs, i.package ?? "") && i.title != "WhatsApp" && i.title != "WhatsApp Business")
+  let chatsHShown = take(chatsH, showN3)
+  let gcur = games == [] ? "USD" : (games[0].currency ?? "USD")
+  let gzeroDec = ["IDR", "JPY", "KRW", "VND", "CLP", "COP", "HUF", "INR", "TWD", "KZT"]
+  let gsymbols = {USD: "$", EUR: "€", GBP: "£", JPY: "¥", KRW: "₩", CNY: "CN¥"}
+  let rest = drop(take(stories, showN3), 1)
+  let issue = num(fmtTime(now, "D"))
+  let adN = issue % (lookP != 0 ? 3 : len(S.ads))
+  let ad = S.ads[adN]
+  let adText = lookP != 0 ? P.ads[adN] : ad.text
+  let sub = P.sub
+  let motto2 = P.motto2
+  let censor = P.censor
+  let motto = P.motto
+  let place = P.place
+  let cityL = P.cityL
+  let since = P.since
+
+  // The day in words, told as the paper would tell it.
+  let cur = wx.current_condition[0]
+  let code = num(cur.weatherCode, 0)
+  let skyI = code == 113 ? 0 : code <= 122 ? 1 : contains([143, 248, 260], code) ? 2
+    : contains([200, 386, 389, 392, 395], code) ? 3
+    : contains([179, 227, 230, 323, 326, 329, 332, 335, 338, 368, 371], code) ? 4 : 5
+  let D = T.day
+  let sky = D.sky[skyI]
+  let next_ = cal.granted == true ? first((cal.events ?? []).filter(e => fmtTime(e.start, "yyyyMMdd") == fmtTime(now, "yyyyMMdd") && (e.allDay || e.start > now))) : null
+  let alarmSoon = al.set == true && num(al.time, 0) - now < 86400
+  let ring = alarmSoon ? fmtTime(al.time, "HH:mm") : ""
+  let at = next_ == null ? "" : fmtTime(next_.start, "HH:mm")
+  let tale = D.open + fmtTime(now, T.datePatT, "", T.dateLoc) + D.openEnd
+    + (cur == null ? "" : D.outPre + "${cur.temp_C}" + D.outMid + sky + D.outEnd)
+    + (cal.granted != true ? D.noCal
+    : next_ == null ? D.nothingP
+    : next_.allDay ? D.dayPre + "${next_.title}" + D.dayPost
+    : D.atPre + "${at}" + D.atMid + "${next_.title}" + D.atPost)
+    + (alarmSoon ? D.alarmPre + "${ring}" + D.alarmPost : "")
+    + (bat.level == null ? "" : bat.charging == true && bat.level < 100
+    ? D.battChgPre + "${bat.level}" + D.battChgMid
+    : D.battPre + "${bat.level}" + D.battPost)
+
+  background: transparent
+  padding: 0
+
+  // A rule across the page: thick over thin, as old papers framed their mastheads.
+  component Rule(heavy = false) {
+    Column {
+      gap: 2
+      fill: width
+      Box { height: heavy ? 3 : 1; fill: width; background: ink }
+      if heavy { Box { height: 1; fill: width; background: ink } }
+    }
+  }
+
+  // A band of қошқар мүйіз, the ram's-horn curl of Kazakh ornament, repeated across the page.
+  component Horns() {
+    Canvas {
+      height: 22
+      fill: width
+      let u = 26
+      let n = floor(width / u)
+      let x0 = (width - n * u) / 2
+      line(0, 1, width, 1, stroke: ink, width: 1)
+      line(0, height - 1, width, height - 1, stroke: ink, width: 1)
+      for i in range(n) {
+        let cx = x0 + i * u + u / 2
+        let cy = 9
+        let r = 4.5
+        line(cx, cy, cx, height - 4, stroke: rubric, width: 1.6)
+        arc(cx - r, cy, r, 90, -270, stroke: rubric, width: 1.6, cap: round)
+        arc(cx + r, cy, r, 270, 270, stroke: rubric, width: 1.6, cap: round)
+        circle(cx - r, cy + 1, 1.4, color: rubric)
+        circle(cx + r, cy + 1, 1.4, color: rubric)
+        path([[x0 + i * u, height / 2], [x0 + i * u + 2.5, height / 2 - 2.5], [x0 + i * u + 5, height / 2], [x0 + i * u + 2.5, height / 2 + 2.5]], closed: true, fill: ink)
+      }
+    }
+  }
+
+  // A thin divider with a diamond in the middle.
+  component Diamond() {
+    Canvas {
+      height: 9
+      fill: width
+      let m = width / 2
+      let y = height / 2
+      line(0, y, m - 16, y, stroke: alpha(ink, 0.55), width: 1)
+      line(m + 16, y, width, y, stroke: alpha(ink, 0.55), width: 1)
+      path([[m - 4, y], [m, y - 4], [m + 4, y], [m, y + 4]], closed: true, fill: rubric)
+      circle(m - 10, y, 1.3, color: ink)
+      circle(m + 10, y, 1.3, color: ink)
+    }
+  }
+
+  // Киіз үй, the emblem «Қазақ» carried on its masthead: dome, roof poles, lattice wall and a door.
+  component Yurt(w = 76) {
+    Canvas {
+      width: w
+      height: w * 0.84
+      let k = w / 76
+      let top = 12 * k
+      let eave = 34 * k
+      let base = 58 * k
+      let l = 6 * k
+      let r = 70 * k
+      let m = w / 2
+      // The dome and the wall under it.
+      path([[l, eave], [l + 8 * k, eave - 12 * k], [m - 11 * k, top], [m + 11 * k, top], [r - 8 * k, eave - 12 * k], [r, eave]], closed: true, fill: alpha(ink, 0.08), stroke: ink, width: 1.6)
+      path([[l, eave], [l, base], [r, base], [r, eave]], stroke: ink, width: 1.6)
+      // Шаңырақ on top, and the уық poles running down from it.
+      arc(m, top, 9 * k, 270, 180, stroke: ink, width: 1.6)
+      arc(m, top, 5 * k, 270, 180, stroke: ink, width: 0.8)
+      for i in range(9) {
+        let t = i / 8
+        line(m - 11 * k + t * 22 * k, top, l + t * (r - l), eave, stroke: alpha(ink, 0.6), width: 0.8)
+      }
+      // The band that girds the roof, in rubric.
+      line(l, eave, r, eave, stroke: rubric, width: 2.4)
+      line(l + 1, eave + 4 * k, r - 1, eave + 4 * k, stroke: ink, width: 0.8)
+      // Кереге, the lattice wall.
+      for i in range(7) {
+        let x = l + i * (r - l - 20 * k) / 6
+        line(x, eave + 4 * k, x + 20 * k, base, stroke: alpha(ink, 0.6), width: 0.8)
+        line(x + 20 * k, eave + 4 * k, x, base, stroke: alpha(ink, 0.6), width: 0.8)
+      }
+      // The door, and the ground it stands on.
+      rect(m - 7 * k, eave + 2 * k, 14 * k, base - eave - 2 * k, color: paper)
+      rect(m - 7 * k, eave + 2 * k, 14 * k, base - eave - 2 * k, stroke: ink, width: 1.6)
+      rect(m - 4 * k, eave + 5 * k, 8 * k, base - eave - 5 * k, color: rubric)
+      line(0, base, w, base, stroke: ink, width: 2)
+      line(4 * k, base + 3 * k, w - 4 * k, base + 3 * k, stroke: ink, width: 0.8)
+    }
+  }
+
+  // A band of 回 frets, the meander of old Chinese borders.
+  component Fret() {
+    Canvas {
+      height: 22
+      fill: width
+      let u = 20
+      let n = floor(width / u)
+      let x0 = (width - n * u) / 2
+      line(0, 1, width, 1, stroke: ink, width: 1)
+      line(0, height - 1, width, height - 1, stroke: ink, width: 1)
+      for i in range(n) {
+        let x = x0 + i * u + 2
+        path([[x, height - 4], [x, 4], [x + 15, 4], [x + 15, height - 4], [x + 5, height - 4], [x + 5, 9], [x + 10, 9], [x + 10, height - 9]], stroke: rubric, width: 1.6)
+      }
+    }
+  }
+
+  // Seigaiha, the overlapping waves of Japanese pattern.
+  component Waves() {
+    Canvas {
+      height: 22
+      fill: width
+      clip: true
+      let u = 20
+      let n = floor(width / u) + 2
+      line(0, 1, width, 1, stroke: ink, width: 1)
+      for row in range(2) {
+        for i in range(n) {
+          let cx = i * u + (row == 0 ? u / 2 : 0)
+          let cy = row == 0 ? 14 : 22
+          circle(cx, cy, 9.5, color: paper)
+          arc(cx, cy, 9.5, 180, 180, stroke: rubric, width: 1.2)
+          arc(cx, cy, 6.3, 180, 180, stroke: rubric, width: 1)
+          arc(cx, cy, 3.2, 180, 180, stroke: rubric, width: 0.8)
+        }
+      }
+      line(0, height - 0.5, width, height - 0.5, stroke: ink, width: 1)
+    }
+  }
+
+  // A plain Victorian rule: thick over thin, a small cross set in the middle.
+  component VRule() {
+    Canvas {
+      height: 14
+      fill: width
+      let m = width / 2
+      line(0, 3, width, 3, stroke: ink, width: 2.2)
+      line(0, 7, m - 14, 7, stroke: ink, width: 0.8)
+      line(m + 14, 7, width, 7, stroke: ink, width: 0.8)
+      line(0, 11, width, 11, stroke: ink, width: 0.8)
+      path([[m - 6, 7], [m, 2], [m + 6, 7], [m, 12]], closed: true, fill: ink)
+    }
+  }
+
+  // The band between parts of the page, as the open paper draws it.
+  component Band() {
+    Column {
+      fill: width
+      gap: 0
+      if S.band == "fret" {
+        Fret { }
+      } else if S.band == "waves" {
+        Waves { }
+      } else if S.band == "rule" {
+        VRule { }
+      } else {
+        Horns { }
+      }
+    }
+  }
+
+  // A sun of the steppe: a ring of long and short rays round a disc with a ram's-horn heart.
+  component Sun(w = 76) {
+    Canvas {
+      width: w
+      height: w * 0.84
+      let cx = w / 2
+      let cy = w * 0.42
+      let r = w * 0.16
+      for i in range(24) {
+        let a = rad(i * 15)
+        let l = i % 2 == 0 ? w * 0.38 : w * 0.28
+        line(cx + cos(a) * (r + 4), cy + sin(a) * (r + 4), cx + cos(a) * l, cy + sin(a) * l, stroke: i % 2 == 0 ? rubric : ink, width: i % 2 == 0 ? 1.8 : 1)
+      }
+      circle(cx, cy, r + 2, stroke: ink, width: 1.6)
+      circle(cx, cy, r - 2, color: alpha(rubric, 0.15))
+      arc(cx - r * 0.38, cy, r * 0.38, 90, -270, stroke: rubric, width: 1.6, cap: round)
+      arc(cx + r * 0.38, cy, r * 0.38, 270, 270, stroke: rubric, width: 1.6, cap: round)
+    }
+  }
+
+  // A crown over the name, as the London papers set the royal arms.
+  component Crown(w = 76) {
+    Canvas {
+      width: w
+      height: w * 0.84
+      let k = w / 76
+      let b = 50 * k
+      // The band, and the arches rising from it to the orb.
+      rect(12 * k, b, 52 * k, 8 * k, color: alpha(ink, 0.08))
+      rect(12 * k, b, 52 * k, 8 * k, stroke: ink, width: 1.6)
+      path([[12 * k, b], [8 * k, 26 * k], [22 * k, 36 * k], [38 * k, 18 * k], [54 * k, 36 * k], [68 * k, 26 * k], [64 * k, b]], stroke: ink, width: 1.6)
+      for x in [8, 22, 38, 54, 68] {
+        circle(x * k, (x == 38 ? 18 : x == 22 || x == 54 ? 36 : 26) * k - 3 * k, 2.6 * k, color: rubric)
+      }
+      // The orb and cross on top.
+      circle(38 * k, 10 * k, 3.5 * k, stroke: ink, width: 1.4)
+      line(38 * k, 1 * k, 38 * k, 6.5 * k, stroke: ink, width: 1.4)
+      line(35 * k, 3.5 * k, 41 * k, 3.5 * k, stroke: ink, width: 1.4)
+      // Jewels on the band.
+      for x in [20, 30, 38, 46, 56] {
+        circle(x * k, b + 4 * k, 1.6 * k, color: x == 38 ? rubric : ink)
+      }
+      line(4 * k, 64 * k, 72 * k, 64 * k, stroke: ink, width: 1.2)
+    }
+  }
+
+  // Mount Fuji under a red sun.
+  component Fuji(w = 76) {
+    Canvas {
+      width: w
+      height: w * 0.84
+      let k = w / 76
+      circle(52 * k, 20 * k, 11 * k, color: rubric)
+      path([[2 * k, 58 * k], [28 * k, 20 * k], [44 * k, 20 * k], [74 * k, 58 * k]], closed: true, fill: alpha(ink, 0.1), stroke: ink, width: 1.6)
+      // The snowcap, its lower edge in points.
+      path([[28 * k, 20 * k], [44 * k, 20 * k], [52 * k, 32 * k], [46 * k, 29 * k], [41 * k, 34 * k], [36 * k, 28 * k], [30 * k, 33 * k], [26 * k, 29 * k], [20 * k, 32 * k]], closed: true, fill: paper, stroke: ink, width: 1.2)
+      for i in range(3) {
+        line((6 + i * 22) * k, (62 + i % 2 * 3) * k, (20 + i * 22) * k, (62 + i % 2 * 3) * k, stroke: ink, width: 0.8)
+      }
+      line(0, 58 * k, w, 58 * k, stroke: ink, width: 2)
+    }
+  }
+
+  // A square red seal with the paper's first character.
+  component Seal(w = 76) {
+    Box {
+      width: w
+      height: w * 0.84
+      align: center
+      Box {
+        size: w * 0.7
+        align: center
+        radius: 4
+        background: rubric
+        border: 2
+        borderColor: alpha(paper, 0.6)
+        Text { text: "申"; font: cjk; fontSize: w * 0.46; color: paper; align: center }
+      }
+    }
+  }
+
+  // The emblem beside the name, as the open paper draws it.
+  component Emblem(w = 76) {
+    Box {
+      if S.emblem == "sun" {
+        Sun { w: w }
+      } else if S.emblem == "crown" {
+        Crown { w: w }
+      } else if S.emblem == "fuji" {
+        Fuji { w: w }
+      } else if S.emblem == "seal" {
+        Seal { w: w }
+      } else {
+        Yurt { w: w }
+      }
+    }
+  }
+
+  // One cell of the subscription terms under the name.
+  component Term(what, price) {
+    Column {
+      weight: 1
+      gap: 0
+      padding: [3, 4]
+      Text { text: what; font: bodyI; fontSize: 10; color: faded; align: center; maxLines: 1 }
+      Text { text: price; font: bodyB; fontSize: 10.5; color: ink; align: center; maxLines: 1 }
+    }
+  }
+
+  // An "ear" beside the name: a framed box of the issue's terms.
+  component Ear(top, bottom) {
+    Column {
+      width: 64
+      gap: 0
+      padding: [4, 6]
+      border: 1
+      borderColor: ink
+      radius: 10
+      Text { text: top; font: bodyI; fontSize: 10; color: ink; align: center; maxLines: 1 }
+      Text { text: bottom; font: bodyB; fontSize: 10; color: ink; align: center; maxLines: 2 }
+    }
+  }
+
+  // A photo printed as the open paper would have printed it: halftone dots for «Қазақ», a line screen for
+  // «Алаш», cross-hatched engraving for London, a woodblock for Seoul and flat ukiyo-e colors for Tokyo.
+  // Under the shader sits the plain photo with a wash, which shows where shaders can't sample images.
+  component Print(src, h, fe) {
+    Box {
+      height: h
+      fill: width
+      border: 1
+      borderColor: ink
+      radius: 10
+      padding: 3
+      Box {
+        fill: true
+        border: 1
+        borderColor: ink
+        radius: 10
+        clip: true
+        Image { src: src; fit: cover; fill: true }
+        if fe == "photo" ? false : fe == "eink" ? true : eink {
+        Box { fill: true; background: alpha(pInk, 0.3) }
+        Shader {
+          fill: true
+          fallback: transparent
+          uniforms: { img: src, ink: pInk, tone: pTone, spot: rubric, kind: get([2, 1, 3, 4], lookP, 2), aspect: 1.6 }
+          code: """
+            uniform shader img;
+            uniform half4 ink;
+            uniform half4 tone;
+            uniform half4 spot;
+            uniform float kind;
+            uniform float aspect;
+            float h(float2 p) { return fract(sin(dot(p, float2(12.9898, 78.233))) * 43758.5453); }
+            float lum(float2 uv) {
+              half4 c = img.eval(uv);
+              return clamp((dot(c.rgb, half3(0.299, 0.587, 0.114)) - 0.5) * 1.3 + 0.53, 0.0, 1.0);
+            }
+            float2 cover(float2 p) {
+              float2 uv = p / size;
+              float b = size.x / size.y;
+              if (b > aspect) { uv.y = (uv.y - 0.5) * (aspect / b) + 0.5; } else { uv.x = (uv.x - 0.5) * (b / aspect) + 0.5; }
+              return uv;
+            }
+            float band(float v, float c) { return abs(fract(v / c) - 0.5) * 2.0; }
+            half4 main(float2 p) {
+              float2 uv = cover(p);
+              float l = lum(uv);
+              float d = 1.0 - l;
+              float3 I = ink.rgb;
+              float3 T = tone.rgb;
+              float3 col = T;
+              if (kind < 0.5) {
+                float2 q = float2(p.x + p.y, p.x - p.y) * 0.7071 / 6.5;
+                float r = sqrt(d) * 0.76;
+                col = mix(T, I, smoothstep(r + 0.1, r - 0.1, length(fract(q) - 0.5)));
+              } else if (kind < 1.5) {
+                float f = band(p.y + sin(p.x / 41.0) * 2.5, 5.5);
+                col = mix(T, I, smoothstep(d + 0.16, d - 0.16, f));
+              } else if (kind < 2.5) {
+                float t1 = clamp(d * 1.5 - 0.12, 0.0, 0.62);
+                float t2 = clamp(d * 1.5 - 0.62, 0.0, 0.55);
+                float t3 = clamp(d * 1.7 - 1.05, 0.0, 0.6);
+                float k = smoothstep(t1 + 0.14, t1 - 0.14, band(p.x + p.y, 7.0)) * step(0.02, t1);
+                k = max(k, smoothstep(t2 + 0.14, t2 - 0.14, band(p.x - p.y, 7.0)) * step(0.02, t2));
+                k = max(k, smoothstep(t3 + 0.14, t3 - 0.14, band(p.y, 5.0)) * step(0.02, t3));
+                col = mix(T, I, k);
+              } else if (kind < 3.5) {
+                float n = h(floor(p / 2.0));
+                float k = smoothstep(0.5, 0.57, d + (n - 0.5) * 0.14);
+                float m = step(0.28, d) * step(band(p.y + p.x * 0.15, 7.0), 0.28);
+                col = mix(T, spot.rgb, m * 0.75);
+                col = mix(col, I, k);
+              } else {
+                float2 e = float2(1.6, 1.6) / size;
+                float gx = lum(uv + float2(e.x, 0.0)) - lum(uv - float2(e.x, 0.0));
+                float gy = lum(uv + float2(0.0, e.y)) - lum(uv - float2(0.0, e.y));
+                float g = length(float2(gx, gy));
+                float3 mid = mix(I, T, 0.5);
+                float3 sand = T * float3(0.9, 0.82, 0.66);
+                col = l < 0.27 ? I : l < 0.5 ? mid : l < 0.74 ? sand : T;
+                col = mix(col, spot.rgb, step(0.9, l) * 0.0);
+                col = mix(col, I, smoothstep(0.25, 0.0, p.y / size.y) * 0.45);
+                col = mix(col, float3(0.08, 0.08, 0.12), smoothstep(0.1, 0.24, g));
+              }
+              float2 v = p / size - 0.5;
+              col *= 1.0 - 0.22 * smoothstep(0.45, 0.85, length(v) * 1.25);
+              col += (h(p) - 0.5) * 0.045;
+              return half4(col, 1.0);
+            }
+          """
+        }
+        }
+      }
+    }
+  }
+
+  // An ink stamp struck askew over a picture's corner.
+  component Stamp() {
+    Row {
+      fill: width
+      justify: end
+      padding: [0, 12, 10, 0]
+      Text {
+        text: S.stamp
+        font: S.tabFont == cjk ? cjk : bodyB
+        fontSize: S.tabFont == cjk ? 18 : 11
+        letterSpacing: 2
+        color: rubric
+        maxLines: 1
+        rotation: -7
+        padding: [8, 3]
+        border: 2
+        borderColor: rubric
+        radius: 6
+        background: alpha(paper, 0.85)
+      }
+    }
+  }
+
+  // The name set top to bottom in a ruled frame, as Seoul's and Tokyo's papers carried it.
+  component Upright() {
+    Column {
+      width: len(S.vname) > 3 ? 64 : 100
+      gap: 0
+      border: 2
+      borderColor: ink
+      radius: 10
+      padding: 3
+      Column {
+        fill: width
+        gap: 0
+        align: center
+        border: 1
+        borderColor: ink
+        radius: 10
+        padding: [0, 8]
+        for ch in S.vname {
+          Text { text: ch; font: cjk; fontSize: len(S.vname) > 3 ? 30 : 58; color: ink; align: center; maxLines: 1 }
+        }
+      }
+    }
+  }
+
+  component Story(s, pic) {
+    Column {
+      gap: 4
+      fill: width
+      border: 1; borderColor: ink; radius: 10; padding: [10, 8]
+      onTap: url(s.link)
+      if pic && s.img != null { Print { src: s.img; h: 170; fe: "auto" } }
+      if s.rank != null { Text { text: "№ ${s.rank}"; font: bodyB; fontSize: 11; letterSpacing: 2; color: rubric } }
+      Text { text: s.title; font: headline; fontWeight: 800; fontSize: 16; color: ink; maxLines: 6 }
+      Text { text: s.text; font: body; fontSize: 12.5; color: ink; maxLines: 6 }
+      Text { text: s.time ? "— ${s.time}" : ""; font: bodyI; fontSize: 11; color: faded; align: end; maxLines: 1 }
+    }
+  }
+
+  // The git branch mark beside the worktrees button: a stem forking to two nodes.
+  component BranchLogo() {
+    Canvas {
+      width: 18
+      height: 18
+      line(4, 13, 4, 5, stroke: ink, width: 1.8)
+      line(4, 9, 9, 4, stroke: ink, width: 1.8)
+      line(9, 4, 14, 4, stroke: ink, width: 1.8)
+      circle(4, 15, 2.2, color: ink)
+      circle(4, 4, 2, color: ink)
+      circle(15, 4, 2, color: ink)
+    }
+  }
+
+  // One entry in the worktrees menu; add a page by adding a line where the menu is built.
+  component Witem(label, m) {
+    Text {
+      text: mode == m ? "❦ " + label : "·  " + label
+      font: bodyB
+      fontSize: 13
+      letterSpacing: 1.5
+      color: mode == m ? rubric : ink
+      fill: width
+      padding: [12, 7]
+      maxLines: 1
+      onTap: { mode = m; wmenu = false; top = 0 }
+    }
+  }
+
+  // A menu heading with options: tapping it opens its submenu of choices.
+  component Whead(label, s) {
+    Text {
+      text: (wsub == s ? "▾ " : "▸ ") + label
+      font: bodyB
+      fontSize: 13
+      letterSpacing: 1.5
+      color: ink
+      fill: width
+      padding: [12, 7]
+      maxLines: 1
+      onTap: wsub = wsub == s ? "" : s
+    }
+  }
+
+  // One city in the City submenu; picking it sets the paper and returns to the top.
+  component Wcity(i) {
+    Text {
+      text: lookP == i ? "❦ " + styles[i].btn : "·  " + styles[i].btn
+      font: styles[i].btnFont
+      fontSize: 12.5
+      color: lookP == i ? rubric : ink
+      fill: width
+      padding: [26, 6]
+      maxLines: 1
+      onTap: { lookP = i; wmenu = false; wsub = ""; top = 0 }
+    }
+  }
+
+  // One section in the News submenu; picking it shows the news there, at the top.
+  component Wsec(i) {
+    Text {
+      text: mode == "news" && tabD == i ? "❦ " + T.tabs[i] : "·  " + T.tabs[i]
+      font: bodyB
+      fontSize: 13
+      color: mode == "news" && tabD == i ? rubric : ink
+      fill: width
+      padding: [26, 6]
+      maxLines: 1
+      onTap: { mode = "news"; tabD = i; wmenu = false; wsub = ""; top = 0 }
+    }
+  }
+
+  // The E-ink toggle: one tap flips every photo between the real one and its e-ink print.
+  component Weink() {
+    Text {
+      text: eink ? "❦ " + T.eink : "·  " + T.eink
+      font: bodyB
+      fontSize: 13
+      color: eink ? rubric : ink
+      fill: width
+      padding: [26, 6]
+      maxLines: 1
+      onTap: eink = !eink
+    }
+  }
+
+  // The exposed-count stepper in the menu: fewer or more articles, games and CVE records.
+  component Wshow() {
+    Row {
+      fill: width
+      align: center
+      gap: 8
+      padding: [26, 6]
+      Text { text: T.exposed; font: bodyB; fontSize: 13; color: ink; maxLines: 1 }
+      Spacer { weight: 1 }
+      Text { text: "-"; font: bodyB; fontSize: 14; color: ink; border: 1; borderColor: ink; radius: 10; padding: [10, 3]; maxLines: 1; onTap: showN3 = max(showN3 - 5, 20) }
+      Text { text: showN3; font: bodyB; fontSize: 14; color: rubric; padding: [6, 2]; maxLines: 1 }
+      Text { text: "+"; font: bodyB; fontSize: 14; color: ink; border: 1; borderColor: ink; radius: 10; padding: [10, 3]; maxLines: 1; onTap: showN3 = min(showN3 + 5, 50) }
+    }
+  }
+
+  // The worktree header box: tapping it opens the worktrees menu. The menu lives here, in
+  // whichever page's header renders it; only one page shows at a time.
+  component WheadBox(label) {
+    Row {
+      fill: width
+      justify: center
+      align: center
+      border: 1
+      borderColor: ink
+      radius: 10
+      padding: [12, 8]
+      onTap: { wmenu = true; wsub = "" }
+      Text { text: label; font: bodyB; fontSize: 11; letterSpacing: 3; color: rubric; align: center }
+        Popup {
+          visible: wmenu
+          onDismiss: wmenu = false
+          Column {
+            gap: 0
+            padding: [4, 4]
+            Whead { label: T.city; s: "city" }
+            if wsub == "city" {
+              for i in range(len(styles)) { Wcity { i: i } }
+            }
+            Whead { label: T.newsMode; s: "news" }
+            if wsub == "news" {
+              for i in range(len(T.tabs)) { Wsec { i: i } }
+            }
+            Witem { label: T.deals; m: "deals" }
+            Witem { label: T.cve; m: "cve" }
+            Witem { label: T.chats; m: "chats" }
+            Weink { }
+            Wshow { }
+          }
+        }
+    }
+  }
+
+  // "tailscale status › on/off" in the masthead strip where IP UNKNOWN stood; tap opens the popup.
+  component TsBox() {
+    Row {
+      align: center
+      Text { text: "tailscale status › ${tsOn ? "on" : "off"}"; font: mono; fontSize: 10; letterSpacing: 1; color: ink; border: 1; borderColor: ink; radius: 10; padding: [8, 3]; maxLines: 1; onTap: tsPop = true }
+      Popup {
+        visible: tsPop
+        onDismiss: tsPop = false
+        Column {
+          gap: 8
+          padding: [14, 12]
+          border: 1
+          borderColor: ink
+          radius: 10
+          background: paper
+          Text { text: "tailscale"; font: headline; fontWeight: 900; fontSize: 18; color: ink; align: center }
+          Row {
+            Text { text: "status"; font: mono; fontSize: 11; color: faded; width: 90 }
+            Text { text: tsOn ? "on" : "off"; font: mono; fontSize: 11; color: tsOn ? ink : rubric; weight: 1 }
+          }
+          Row {
+            Text { text: "this phone"; font: mono; fontSize: 11; color: faded; width: 90 }
+            Text { text: tsOn ? tsloc : "—"; font: mono; fontSize: 11; color: ink; weight: 1 }
+          }
+          Row {
+            Text { text: "exit node"; font: mono; fontSize: 11; color: faded; width: 90 }
+            Text { text: tsExit; font: mono; fontSize: 11; color: ink; weight: 1; maxLines: 1 }
+          }
+          Row {
+            Text { text: "public IP"; font: mono; fontSize: 11; color: faded; width: 90 }
+            Text { text: tsPlace == "" ? "…" : tsPlace; font: mono; fontSize: 11; color: ink; weight: 1; maxLines: 1 }
+          }
+          Row {
+            Text { text: "network"; font: mono; fontSize: 11; color: faded; width: 90 }
+            Text { text: tspub.org ?? "…"; font: mono; fontSize: 11; color: ink; weight: 1; maxLines: 1 }
+          }
+          Text { text: "the tailscale widget has your devices & keys"; font: bodyI; fontSize: 11; color: faded; align: center }
+        }
+      }
+    }
+  }
+
+  // The price of life, in a box: tap it to see the bitcoin price as the bitcoin widget shows it.
+  component BtcBox() {
+    Row {
+      align: center
+      Text { text: P.cityR; font: mono; fontSize: 10; letterSpacing: 2; color: ink; border: 1; borderColor: ink; radius: 10; padding: [8, 3]; maxLines: 1; onTap: btcPop = true }
+      Popup {
+        visible: btcPop
+        onDismiss: btcPop = false
+        Column {
+          gap: 8
+          padding: [14, 12]
+          border: 1
+          borderColor: ink
+          radius: 10
+          background: paper
+          onTap: url("https://www.coinbase.com/price/bitcoin")
+          Row {
+            fill: width
+            align: center
+            Text { text: "₿ bitcoin"; font: mono; fontSize: 11; color: "#f7931a"; weight: 1 }
+            Text { text: btcChgText; font: mono; fontSize: 11; color: btcUp ? "#2e9e4f" : "#dc2828"; width: 90; align: end }
+          }
+          Row {
+            fill: width
+            align: bottom
+            Text { text: btcPxText; font: headline; fontWeight: 900; fontSize: 26; color: ink; maxLines: 1; weight: 1 }
+            Text { text: btcRange; font: mono; fontSize: 11; color: faded; width: 120; align: end; maxLines: 1 }
+          }
+          Sparkline { values: btcPrices; min: btcLo; max: btcHi; color: btcUp ? "#2e9e4f" : "#dc2828"; area: true; thickness: 2; fill: width; height: 150 }
+          Row {
+            fill: width
+            Text { text: "24h open"; font: mono; fontSize: 11; color: faded; weight: 1 }
+            Text { text: btcOpenText; font: mono; fontSize: 11; color: ink }
+            Text { text: "  " + btcDiffText; font: mono; fontSize: 11; color: btcUp ? "#2e9e4f" : "#dc2828" }
+          }
+          Row {
+            fill: width
+            Text { text: "24h low"; font: mono; fontSize: 11; color: faded; weight: 1 }
+            Text { text: btcLoText; font: mono; fontSize: 11; color: "#2e9e4f" }
+          }
+          Row {
+            fill: width
+            Text { text: "24h high"; font: mono; fontSize: 11; color: faded; weight: 1 }
+            Text { text: btcHiText; font: mono; fontSize: 11; color: "#dc2828" }
+          }
+          Text { text: "${len(btcDay)} points · 15m candles · tap for Coinbase"; font: mono; fontSize: 10; color: faded; maxLines: 1 }
+        }
+      }
+    }
+  }
+
+  // By The Architect, below the title: tap it to share the architect's vCard, like the vcard widget.
+  component ArchBtn() {
+    Row {
+      fill: width
+      justify: center
+      align: center
+      Text { text: since; font: bodyI; fontSize: 10.5; color: ink; border: 1; borderColor: ink; radius: 10; padding: [8, 3]; maxLines: 1; onTap: { archEdit = !archFilled; archPop = true } }
+      Popup {
+        visible: archPop
+        onDismiss: archPop = false
+        Column {
+          gap: 10
+          padding: [14, 12]
+          border: 1
+          borderColor: ink
+          radius: 10
+          background: paper
+          align: center
+          if !archFilled {
+            Text { text: "No details yet"; font: headline; fontWeight: 900; fontSize: 16; color: ink; align: center }
+            Text { text: "Fill in the form below and the code appears here."; font: body; fontSize: 12; color: faded; align: center }
+          } else {
+            Canvas { size: min(screenWidth - 48, 380)
+              let n = count(archRows)
+              let p = max(1, floor(min(width, height) / n))
+              rect(0, 0, width, height, fill: "#ffffff", radius: 10)
+              sprite(archRows, (width - n * p) / 2, (height - n * p) / 2, p, palette: {d: "#000000"})
+            }
+            Text { text: archLabel; font: headline; fontWeight: 900; fontSize: 16; color: ink; align: center }
+            if archNameF != "" && archOrgF != "" { Text { text: archOrgF; font: body; fontSize: 12; color: faded; align: center } }
+            if archRoleF != "" { Text { text: archRoleF; font: body; fontSize: 11; color: faded; align: center } }
+            if archTelF != "" { Text { text: archTelF; font: body; fontSize: 12; color: ink; align: center } }
+            if archMailF != "" { Text { text: archMailF; font: body; fontSize: 12; color: faded; align: center } }
+            if archSiteF != "" { Text { text: archSiteF; font: body; fontSize: 11; color: faded; align: center } }
+          }
+          if !archEdit {
+            Row { gap: 8
+              Text { text: "edit"; font: mono; fontSize: 11; color: ink; border: 1; borderColor: ink; radius: 10; padding: [8, 3]; onTap: archEdit = true }
+              Text { text: "copy vCard"; font: mono; fontSize: 11; color: ink; border: 1; borderColor: ink; radius: 10; padding: [8, 3]; onTap: copy(archCard) }
+            }
+          } else {
+            Text { text: "your details"; font: mono; fontSize: 11; color: faded; align: start }
+            Input { text: archName; placeholder: "name"; onChange: archName = value }
+            Input { text: archOrg; placeholder: "organisation"; onChange: archOrg = value }
+            Input { text: archRole; placeholder: "job title"; onChange: archRole = value }
+            Input { text: archTel; placeholder: "phone"; onChange: archTel = value }
+            Input { text: archMail; placeholder: "email"; onChange: archMail = value }
+            Input { text: archSite; placeholder: "website"; onChange: archSite = value }
+            Row { gap: 8
+              Text { text: "done"; font: mono; fontSize: 11; color: ink; border: 1; borderColor: ink; radius: 10; padding: [8, 3]; onTap: { archEdit = false; refresh() } }
+              Text { text: "copy vCard"; font: mono; fontSize: 11; color: ink; border: 1; borderColor: ink; radius: 10; padding: [8, 3]; onTap: copy(archCard) }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  // One game deal: its cover art (real, or the e-ink print when that is on), the title, and the price.
+  component Deal(g) {
+    Column {
+      fill: width
+      gap: 4
+      border: 1; borderColor: ink; radius: 10; padding: [10, 8]
+      onTap: url("https://store.steampowered.com/app/${g.id}?cc=${enc(cc)}")
+      if g.large_capsule_image != null { Print { src: g.large_capsule_image; h: 170; fe: "auto" } }
+      Text { text: g.name ?? ""; font: headline; fontWeight: 900; fontSize: 17; color: ink; maxLines: 2 }
+      Row {
+        fill: width
+        align: center
+        gap: 8
+        if g.original_price != null && g.original_price > 0 && (g.final_price == null || g.final_price < g.original_price) {
+          Text { text: "${get(gsymbols, gcur, gcur)} ${fmtNum(g.original_price / 100, contains(gzeroDec, gcur) ? 0 : 2)}"; font: body; fontSize: 12.5; color: faded; maxLines: 1 }
+        }
+        Text { text: g.final_price == null ? "" : (g.final_price == 0 ? T.free : "${get(gsymbols, gcur, gcur)} ${fmtNum(g.final_price / 100, contains(gzeroDec, gcur) ? 0 : 2)}"); font: bodyB; fontSize: 15; color: rubric; maxLines: 1 }
+        Spacer { weight: 1 }
+        if g.discount_percent != null && g.discount_percent > 0 {
+          Text { text: "-${g.discount_percent}%"; font: bodyB; fontSize: 12; color: paper; background: ink; padding: [7, 2]; maxLines: 1 }
+        }
+      }
+    }
+  }
+
+  // One CVE record: its id, severity badge, description and time; tap opens its NVD page.
+  // One severity filter button above the CVE records.
+  component CveF(label, f) {
+    Text {
+      text: label
+      font: bodyB
+      fontSize: 10.5
+      letterSpacing: 0.5
+      color: cveEff == f ? paper : ink
+      background: cveEff == f ? ink : transparent
+      border: 1
+      borderColor: ink
+      radius: 10
+      padding: [6, 4]
+      maxLines: 1
+      onTap: cveF = f
+    }
+  }
+
+  // One AI chat: name, when it started and how long, tap to resume it in its terminal.
+  component Chat(s) {
+    Column {
+      fill: width
+      gap: 3
+      border: 1; borderColor: ink; radius: 10; padding: [10, 8]
+      let custom = get(chatNames, s.id, "")
+      let txt = priv ? "••••••••••" : custom != "" ? custom : s.label != "" ? s.label : s.subject != "" ? s.subject : s.kind
+      let when = fmtTime(s.start, "d MMM HH:mm")
+      let tail = s.file != "" ? s.file : s.dir
+      let cnt = s.n > 0 ? " · ${s.n} msgs" : ""
+      Row {
+        fill: width
+        align: center
+        gap: 6
+        Text { text: s.agent; font: bodyB; fontSize: 11; color: rubric; maxLines: 1 }
+        if contains(chatFavs, s.id) { Text { text: "★"; fontSize: 12; color: rubric } }
+        Spacer { weight: 1 }
+        if s.last > now - 300 { Text { text: "●"; fontSize: 10; color: rubric } }
+        Text { text: fmtAgo(s.last, now); font: bodyI; fontSize: 10.5; color: faded }
+      }
+      Text { text: txt; font: headline; fontWeight: 900; fontSize: 16; color: ink; maxLines: 2 }
+      if !priv {
+        Text { text: "${when}${cnt} · ${tail}"; font: bodyI; fontSize: 11; color: faded; maxLines: 1 }
+      }
+      onTap: { if priv { } else { terminal("cd ${sh(s.dir)} && opencode --session ${sh(s.id)}", "opencode") } }
+    }
+  }
+
+  component Hchat(i) {
+    Column {
+      fill: width
+      gap: 3
+      border: 1; borderColor: ink; radius: 10; padding: [10, 8]
+      let raw = i.title ?? ""
+      let tailM = match(raw, """\s*\(\d+\s*(?:mensage|message)[^)]*\)""")
+      let nm = tailM != null ? trim(replace(raw, tailM, "")) : trim(raw)
+      let cntM = match(raw, """\((\d+)\s*(?:mensage|message)""")
+      let tot = cntM != null ? int(first(cntM)) : null
+      onTap: { if !priv { notification("open", i.key) } }
+      Row {
+        fill: width
+        align: center
+        gap: 6
+        Image { src: i.icon; width: 20; height: 20 }
+        Text { text: nm; font: bodyB; fontSize: 12; color: rubric; maxLines: 1 }
+        if priv && tot != null { Text { text: "${tot}"; font: bodyB; fontSize: 11; color: ink; border: 1; borderColor: ink; radius: 10; padding: [6, 2] } }
+        Spacer { weight: 1 }
+        Text { text: fmtTime(i.time, "HH:mm"); font: bodyI; fontSize: 10.5; color: faded }
+      }
+      if !priv && i.text != "" {
+        Text { text: i.text; font: body; fontSize: 12.5; color: ink; maxLines: 3 }
+      }
+    }
+  }
+
+  // One listening-mode chip of the headphones box.
+  component HpMode(md) {
+    Text {
+      text: md == "anc" ? "ANC" : md == "off" ? T.hpOffM : md == "transparency" ? T.hpTrM : md == "adaptive" ? T.hpAdM : md
+      font: mono
+      fontSize: 10
+      color: hpShownMode == md ? paper : ink
+      background: hpShownMode == md ? ink : transparent
+      border: 1
+      borderColor: ink
+      radius: 10
+      padding: [8, 3]
+      maxLines: 1
+      onTap: { hpWant = md; hpWantTicks = 0; airpods(md) }
+    }
+  }
+
+  // One battery cell of the headphones box; gone = the remembered value, shown faded.
+  component HpCell(name, b, doing, gone) {
+    Column {
+      weight: 1
+      gap: 2
+      opacity: gone ? 0.45 : 1
+      Row {
+        Text { text: name; font: mono; fontSize: 10; color: faded; maxLines: 1 }
+        if doing != "" {
+          Text { text: " · ${doing}"; font: mono; fontSize: 10; color: faded; maxLines: 1 }
+        }
+      }
+      Text { text: b == null ? "—" : "${b.level ?? 0}%"; font: bodyB; fontSize: 16; color: b != null && (b.level ?? 0) <= 20 ? rubric : ink; maxLines: 1 }
+      Progress { value: b == null ? 0 : (b.level ?? 0); color: faded; track: alpha(ink, 0.15); fill: width; height: 3 }
+    }
+  }
+
+  component Cve(v) {
+    Column {
+      fill: width
+      gap: 3
+      border: 1; borderColor: ink; radius: 10; padding: [10, 8]
+      onTap: url("https://nvd.nist.gov/vuln/detail/${enc(v.id)}")
+      Row {
+        fill: width
+        align: center
+        gap: 8
+        Text { text: v.id; font: mono; fontSize: 12; color: ink; maxLines: 1 }
+        Spacer { weight: 1 }
+        if v.pub != null {
+          Text { text: fmtTime(v.pub, "d MMM HH:mm", null, "en-US"); font: bodyB; fontSize: 10.5; color: faded; maxLines: 1 }
+        }
+        if v.score > 0 {
+          Text { text: "${v.sev} ${v.score}"; font: bodyB; fontSize: 11; color: paper; background: v.sev == "CRITICAL" || v.sev == "HIGH" ? rubric : ink; padding: [7, 2]; maxLines: 1 }
+        }
+      }
+      Text { text: v.desc; font: body; fontSize: 12.5; color: ink; maxLines: 4 }
+    }
+  }
+
+  Box {
+    fill: true
+
+    Column {
+      fill: true
+      lazy: true
+      scroll: top
+      onPress: top = -1
+      gap: 6
+      onPull: refresh()
+      padding: [screenLeft + 14, screenTop + 8, screenRight + 14, 0]
+
+      // The head of the page: pull down here for a fresh edition.
+      Column {
+        fill: width
+        gap: 3
+        padding: [4, 2]
+        Text { text: T.swipeDown; font: bodyB; fontSize: 10; letterSpacing: 3; color: faded; align: center }
+      }
+
+      // The music box: one line when nothing is playing, otherwise cover art at the chosen size with
+      // transport controls. The gear (always there, even idle) opens the settings popup: size,
+      // seek step, artwork (auto/photo/e-ink/vinyl-vis), equalizer, app actions, filled background.
+      Column {
+        fill: width
+        gap: 8
+        padding: [12, 10]
+        border: 1
+        borderColor: ink
+        radius: 10
+        background: musFill ? paper : transparent
+        if musHas {
+          if musArt == "vinyl" {
+            Box {
+              fill: width
+              height: musSize
+              align: center
+              onTap: media("open")
+              Canvas {
+                width: musSize
+                height: musSize
+    let centerX = width / 2
+    let centerY = height / 2
+
+    // Overall visual scale
+    let R = min(width, height) * 0.42
+
+    // Strict containment radius: bars will never overflow past this boundary
+    let maxAllowedR = min(width, height) * 0.46
+
+    // Ambient halo & celestial horizon
+    circle(centerX, centerY, R * 1.12, stroke: alpha(rubric, 0.12), width: 1)
+
+    let isPlaying = mus != null && mus.playing == true
+
+    // The frame clock only while music plays: paused, the record and bars hold still and cost nothing
+    let t = isPlaying ? time : 0.0
+
+    // Bass kick on a fixed beat (the widget hears no audio)
+    let kick1 = pow(max(0.0, sin(t * 4.4)), 6.0)
+    let kick2 = pow(max(0.0, sin(t * 8.8 + 1.2)), 5.0) * 0.70
+    let kick = max(kick1, kick2)
+
+    // Lower limit / threshold: ONLY huge bass drops trigger tactile vibration and camera shudder
+    let hugeBass = kick > 0.65 ? (kick - 0.65) / 0.35 : 0.0
+
+    // Mechanical shudder and sub-bass vibration triggered strictly on huge bass
+    let subVibe = isPlaying && hugeBass > 0.0 ? sin(t * 44.0) * 0.025 * hugeBass : 0.0
+    let reverbTail = isPlaying && hugeBass > 0.0 ? sin(t * 28.0) * 0.015 * pow(hugeBass, 1.5) : 0.0
+    let bassPulse = isPlaying ? (hugeBass * 0.065 + subVibe + reverbTail) : sin(t * 2.0) * 0.010
+
+    // Tactile camera & subwoofer shake ONLY during huge bass drops
+    let shakeMag = isPlaying ? pow(hugeBass, 2.0) * 2.2 : 0.0
+    let curCenterX = centerX + sin(t * 56.0) * shakeMag
+    let curCenterY = centerY + cos(t * 62.0) * shakeMag
+
+    let vinylBounce = 1.0 + bassPulse
+
+    // Vinyl and center sticker dimensions (authentic LP proportions)
+    let vinylR = R * 0.64 * vinylBounce
+    let stickerR = vinylR * 0.52
+
+    // Counter-clockwise rotating vinyl record with album art center sticker
+    let vinylSpeed = isPlaying ? 55.0 : 18.0
+    let vinylDeg = -(t * vinylSpeed) % 360.0
+
+    rotate(vinylDeg, curCenterX, curCenterY) {
+      // 1. Vinyl outer dark disc body
+      circle(curCenterX, curCenterY, vinylR, fill: #0f0f12)
+
+      // 2. Center album art sticker (proportional, authentic LP size)
+      let stickerD = stickerR * 2.0
+      if mus != null && mus.art != null {
+        image(mus.art, curCenterX - stickerR, curCenterY - stickerR, stickerD, stickerD)
+      } else {
+        circle(curCenterX, curCenterY, stickerR, fill: #1c1c22)
+        text("♪", curCenterX, curCenterY, size: 24, align: center, color: alpha(rubric, 0.9))
+      }
+
+      // 3. Thick vinyl groove ring: completely covers square image corners with overlap
+      let grooveW = vinylR - stickerR
+      circle(curCenterX, curCenterY, (vinylR + stickerR) * 0.5, stroke: #0f0f12, width: grooveW + 8)
+
+      // 4. Subtle glossy vinyl micro-grooves
+      circle(curCenterX, curCenterY, stickerR + grooveW * 0.28, stroke: alpha(foreground, 0.06), width: 1)
+      circle(curCenterX, curCenterY, stickerR + grooveW * 0.52, stroke: alpha(foreground, 0.04), width: 1)
+      circle(curCenterX, curCenterY, stickerR + grooveW * 0.76, stroke: alpha(foreground, 0.06), width: 1)
+
+      // 5. Stylized vinyl run-out groove & outer rim
+      circle(curCenterX, curCenterY, vinylR, stroke: alpha(rubric, 0.45), width: 1.5)
+      circle(curCenterX, curCenterY, stickerR, stroke: alpha(rubric, 0.85), width: 2.5)
+
+      // 6. Turntable center spindle hole
+      circle(curCenterX, curCenterY, 5, fill: #08080a)
+      circle(curCenterX, curCenterY, 7, stroke: alpha(foreground, 0.35), width: 1)
+    }
+
+    // Inner reactive bass aura behind bars
+    circle(curCenterX, curCenterY, vinylR + 3, stroke: alpha(rubric, 0.25 + 0.35 * kick), width: 1.5)
+
+    // 72 Radiating Spectrum Bars (Anchored, non-jittery, contained within widget boundaries)
+    for b in range(72) {
+      let barAng = (b / 72.0) * 6.28318 - 1.5708
+
+      // Bilateral symmetry (left and right channels mirror each other)
+      let normB = b < 36 ? b / 36.0 : (72 - b) / 36.0
+
+      // High-frequency reverb vibration flutter on bar tips during huge bass
+      let barVibe = sin(t * 48.0 + b * 2.5) * 0.08 * (hugeBass + 0.15)
+
+      // Frequency bands: Bass, Mids, Highs
+      let bFreq = pow(1.0 - normB, 2.0) * (kick * 1.55 + barVibe + sin(t * 9.5 + b * 0.4) * 0.25)
+      let mFreq = sin(normB * 3.14159) * (sin(t * 15.0 + b * 0.8) * 0.35 + 0.35) * (isPlaying ? 0.75 : 0.2)
+      let tFreq = pow(normB, 1.8) * (sin(t * 26.0 + b * 1.5) * 0.25 + 0.25) * (isPlaying ? 0.65 : 0.15)
+
+      let rawBarH = isPlaying ?
+        (bFreq * 0.58 + mFreq * 0.25 + tFreq * 0.12 + 0.04) * R * 0.52 :
+        (sin(barAng * 4.0 - t * 1.8) * 0.04 + 0.06) * R * 0.32
+
+      let rInner = vinylR + 3.5
+
+      // Strict containment: outer radius never exceeds maxAllowedR
+      let maxBarH = max(0.0, maxAllowedR - rInner)
+      let barH = min(maxBarH, rawBarH)
+      let barAlpha = clamp(0.70 + 0.30 * (rawBarH / (R * 0.32)), 0.65, 1.0)
+
+      let rOuter = rInner + barH
+
+      let x1 = curCenterX + cos(barAng) * rInner
+      let y1 = curCenterY + sin(barAng) * rInner
+      let x2 = curCenterX + cos(barAng) * rOuter
+      let y2 = curCenterY + sin(barAng) * rOuter
+
+      line(x1, y1, x2, y2, stroke: alpha(rubric, barAlpha), width: 2.8, cap: round)
+    }
+              }
+            }
+          } else if mus.art != null {
+            Box {
+              fill: width
+              onTap: media("open")
+              Print { src: mus.art; h: musSize; fe: musArt }
+            }
+          } else {
+            Box {
+              fill: width
+              height: musSize
+              align: center
+              onTap: media("open")
+              Canvas {
+                width: musSize
+                height: musSize
+                circle(musSize / 2, musSize / 2, musSize / 2 - 2, color: ink)
+                circle(musSize / 2, musSize / 2, musSize * 0.30, color: rubric)
+                circle(musSize / 2, musSize / 2, 4, color: paper)
+              }
+            }
+          }
+          Row {
+            fill: width
+            align: center
+            gap: 8
+            if mus.app != null && mus.app != "" {
+              Text { text: mus.app; font: mono; fontSize: 10; color: faded; border: 1; borderColor: faded; radius: 10; padding: [8, 2]; maxLines: 1 }
+            }
+            Spacer { weight: 1 }
+            if musEq {
+              Row {
+                gap: 3
+                align: bottom
+                for i in range(7) {
+                  Box { width: 4; height: mus.playing ? 5 + ((musPos + i * 3) % 7) * 2 : 3; background: mus.playing ? rubric : faded; radius: 2 }
+                }
+              }
+            }
+          }
+          Text { text: mus.title; font: headline; fontWeight: 900; fontSize: 20; color: ink; align: center; fill: width; maxLines: 2; onTap: media("open") }
+          if musSub != "" {
+            Text { text: musSub; font: bodyI; fontSize: 13; color: faded; align: center; fill: width; maxLines: 1 }
+          }
+          if musDur > 0 {
+            Row {
+              fill: width
+              align: center
+              gap: 8
+              Text { text: musPosText; font: mono; fontSize: 11; color: ink; maxLines: 1 }
+              Row {
+                weight: 1
+                height: 4
+                Box { weight: max(musPct, 1); height: 4; background: ink; radius: 2 }
+                Box { weight: max(100 - musPct, 1); height: 4; background: alpha(ink, 0.25); radius: 2 }
+              }
+              Text { text: musDurText; font: mono; fontSize: 11; color: faded; maxLines: 1 }
+            }
+          }
+          Row {
+            fill: width
+            justify: center
+            align: center
+            gap: 8
+            Text { text: "◀◀"; fontSize: 15; color: ink; border: 1; borderColor: ink; radius: 10; padding: [16, 6]; maxLines: 1; onTap: media("seek", max(0, musPos - musStep)) }
+            Text { text: "|◀"; fontSize: 15; color: ink; border: 1; borderColor: ink; radius: 10; padding: [16, 6]; maxLines: 1; onTap: media("previous") }
+            Text { text: mus.playing ? "❚❚" : "▶"; fontSize: 15; color: paper; background: ink; border: 1; borderColor: ink; radius: 10; padding: [20, 6]; maxLines: 1; onTap: media("toggle") }
+            Text { text: "▶|"; fontSize: 15; color: ink; border: 1; borderColor: ink; radius: 10; padding: [16, 6]; maxLines: 1; onTap: media("next") }
+            Text { text: "▶▶"; fontSize: 15; color: ink; border: 1; borderColor: ink; radius: 10; padding: [16, 6]; maxLines: 1; onTap: media("seek", musPos + musStep) }
+          }
+          if musActs && mus.actions != null {
+            Row {
+              fill: width
+              justify: center
+              gap: 6
+              for a in take((mus.actions ?? []).filter(a => lower(a.title) != "rewind" && lower(a.title) != "fast forward" && lower(a.title) != "add to favorites" && lower(a.title) != "close app"), 4) {
+                Text { text: a.title; font: mono; fontSize: 10.5; color: ink; border: 1; borderColor: ink; radius: 10; padding: [10, 3]; maxLines: 1; onTap: media("action", a.id) }
+              }
+            }
+          }
+        } else {
+          Text { text: "♪  ${T.nothing}"; font: bodyI; fontSize: 13; color: faded; fill: width }
+        }
+        Row {
+          fill: width
+          align: center
+          Spacer { weight: 1 }
+          Text { text: "⚙"; fontSize: 14; color: faded; border: 1; borderColor: ink; radius: 10; padding: [8, 2]; maxLines: 1; onTap: musSet = true }
+          Popup {
+            visible: musSet
+            onDismiss: musSet = false
+            Column {
+              gap: 10
+              padding: [14, 12]
+              border: 1
+              borderColor: ink
+              radius: 10
+              background: paper
+              Text { text: "⚙ ${T.settings}"; font: headline; fontWeight: 900; fontSize: 18; color: ink; align: center }
+              Row {
+                fill: width
+                justify: center
+                align: center
+                gap: 6
+                Text { text: "− ${T.smaller}"; font: bodyB; fontSize: 12; color: ink; border: 1; borderColor: ink; radius: 10; padding: [10, 5]; maxLines: 1; onTap: musSize = max(80, musSize - 30) }
+                Text { text: musSize; font: mono; fontSize: 12; color: rubric; maxLines: 1 }
+                Text { text: "+ ${T.bigger}"; font: bodyB; fontSize: 12; color: ink; border: 1; borderColor: ink; radius: 10; padding: [10, 5]; maxLines: 1; onTap: musSize = min(230, musSize + 30) }
+              }
+              Row {
+                fill: width
+                justify: center
+                align: center
+                gap: 6
+                Text { text: T.step; font: mono; fontSize: 11; color: faded; width: 90; maxLines: 1 }
+                Text { text: "5s"; font: mono; fontSize: 11; color: musStep == 5 ? paper : ink; background: musStep == 5 ? ink : transparent; border: 1; borderColor: ink; radius: 10; padding: [8, 3]; maxLines: 1; onTap: musStep = 5 }
+                Text { text: "10s"; font: mono; fontSize: 11; color: musStep == 10 ? paper : ink; background: musStep == 10 ? ink : transparent; border: 1; borderColor: ink; radius: 10; padding: [8, 3]; maxLines: 1; onTap: musStep = 10 }
+                Text { text: "30s"; font: mono; fontSize: 11; color: musStep == 30 ? paper : ink; background: musStep == 30 ? ink : transparent; border: 1; borderColor: ink; radius: 10; padding: [8, 3]; maxLines: 1; onTap: musStep = 30 }
+                Text { text: "60s"; font: mono; fontSize: 11; color: musStep == 60 ? paper : ink; background: musStep == 60 ? ink : transparent; border: 1; borderColor: ink; radius: 10; padding: [8, 3]; maxLines: 1; onTap: musStep = 60 }
+              }
+              Row {
+                fill: width
+                justify: center
+                align: center
+                gap: 6
+                Text { text: T.art; font: mono; fontSize: 11; color: faded; width: 90; maxLines: 1 }
+                Text { text: T.auto; font: mono; fontSize: 11; color: musArt == "auto" ? paper : ink; background: musArt == "auto" ? ink : transparent; border: 1; borderColor: ink; radius: 10; padding: [8, 3]; maxLines: 1; onTap: musArt = "auto" }
+                Text { text: T.photo; font: mono; fontSize: 11; color: musArt == "photo" ? paper : ink; background: musArt == "photo" ? ink : transparent; border: 1; borderColor: ink; radius: 10; padding: [8, 3]; maxLines: 1; onTap: musArt = "photo" }
+                Text { text: T.eink; font: mono; fontSize: 11; color: musArt == "eink" ? paper : ink; background: musArt == "eink" ? ink : transparent; border: 1; borderColor: ink; radius: 10; padding: [8, 3]; maxLines: 1; onTap: musArt = "eink" }
+                Text { text: T.vinyl; font: mono; fontSize: 11; color: musArt == "vinyl" ? paper : ink; background: musArt == "vinyl" ? ink : transparent; border: 1; borderColor: ink; radius: 10; padding: [8, 3]; maxLines: 1; onTap: musArt = "vinyl" }
+              }
+              Row {
+                fill: width
+                justify: center
+                gap: 6
+                Text { text: musEq ? "❦ ${T.eq}" : T.eq; font: mono; fontSize: 11; color: musEq ? paper : ink; background: musEq ? ink : transparent; border: 1; borderColor: ink; radius: 10; padding: [8, 3]; maxLines: 1; onTap: musEq = !musEq }
+                Text { text: musActs ? "❦ ${T.acts}" : T.acts; font: mono; fontSize: 11; color: musActs ? paper : ink; background: musActs ? ink : transparent; border: 1; borderColor: ink; radius: 10; padding: [8, 3]; maxLines: 1; onTap: musActs = !musActs }
+                Text { text: musFill ? "❦ ${T.fillL}" : T.fillL; font: mono; fontSize: 11; color: musFill ? paper : ink; background: musFill ? ink : transparent; border: 1; borderColor: ink; radius: 10; padding: [8, 3]; maxLines: 1; onTap: musFill = !musFill }
+              }
+              Row {
+                fill: width
+                justify: center
+                Text { text: musHp ? "❦ ${T.hp}" : T.hp; font: mono; fontSize: 11; color: musHp ? paper : ink; background: musHp ? ink : transparent; border: 1; borderColor: ink; radius: 10; padding: [8, 3]; maxLines: 1; onTap: musHp = !musHp }
+              }
+              Text { text: T.reset; font: mono; fontSize: 11; color: rubric; border: 1; borderColor: rubric; radius: 10; padding: [8, 3]; align: center; maxLines: 1; onTap: { musSize = 140; musArt = "auto"; musEq = true; musActs = true; musStep = 10; musFill = false; musHp = false } }
+              Text { text: T.done; font: bodyB; fontSize: 11; letterSpacing: 2; color: paper; background: ink; radius: 10; padding: [12, 5]; align: center; maxLines: 1; onTap: musSet = false }
+            }
+          }
+        }
+      }
+
+      // The headphones, only while the setting is on (off by default).
+      if musHp {
+        Column {
+          fill: width
+          gap: 6
+          padding: [12, 10]
+          border: 1
+          borderColor: ink
+          radius: 10
+          Row {
+            fill: width
+            align: center
+            gap: 6
+            Text { text: hpName; font: bodyB; fontSize: 13; color: ink; weight: 1; maxLines: 1 }
+            if hpCon && len(hp.modes ?? []) == 0 {
+              Text { text: T.hpConn; font: mono; fontSize: 10; color: paper; background: ink; radius: 10; padding: [8, 3]; maxLines: 1; onTap: settings("output") }
+            } else if hpCon {
+              for md in hp.modes { HpMode { md: md } }
+            } else {
+              Text { text: hpAway; font: mono; fontSize: 10; color: faded; maxLines: 1; onTap: { if hp.supported == true && hp.granted != true { airpods("request") } } }
+            }
+          }
+          Row {
+            fill: width
+            gap: 12
+            opacity: hpCon ? 1 : 0.5
+            if hp.headset != null {
+              HpCell { name: T.hpH; b: hp.headset; doing: hp.headset.charging ? T.hpChg : hp.headset.inEar ? T.hpEar : T.hpOut; gone: false }
+            } else {
+              HpCell { name: T.hpL; b: hpLeftB; doing: hpLeftDoing; gone: hp.left == null }
+              HpCell { name: T.hpR; b: hpRightB; doing: hpRightDoing; gone: hp.right == null }
+              HpCell { name: T.hpC; b: hpCaseB; doing: hpCaseDoing; gone: hp.case == null }
+            }
+          }
+        }
+      }
+
+      // The notifications, only while there are any: tap one to open it, × to clear it.
+      if nof.available && len(nof.items) > 0 {
+        Column {
+          fill: width
+          border: 2
+          borderColor: ink
+          radius: 10
+          padding: 3
+          Column {
+            fill: width
+            gap: 6
+            border: 1
+            borderColor: ink
+            radius: 10
+            padding: [12, 8]
+            Text { text: "${T.notif} · ${nof.count}"; font: bodyB; fontSize: 12; letterSpacing: 2; color: rubric; align: center; maxLines: 1 }
+            for item in nof.items.take(showN3) key item.key {
+              Row {
+                fill: width
+                gap: 8
+                align: top
+                Image { src: item.icon; width: 20; height: 20 }
+                Column {
+                  gap: 0
+                  weight: 1
+                  onTap: notification("open", item.key)
+                  Text { text: "${item.app} · ${fmtTime(item.time, "HH:mm")}"; font: bodyB; fontSize: 10.5; letterSpacing: 1; color: faded; maxLines: 1 }
+                  Text { text: item.title; font: headline; fontWeight: 900; fontSize: 14; color: ink; maxLines: 2 }
+                  if item.text != "" {
+                    Text { text: item.text; font: body; fontSize: 12; color: ink; maxLines: 2 }
+                  }
+                }
+                if item.clearable {
+                  Text { text: "×"; font: bodyB; fontSize: 14; color: faded; padding: [6, 2]; onTap: notification("dismiss", item.key) }
+                }
+              }
+            }
+          }
+        }
+      }
+
+
+      // The masthead: the cities and founding year in a ruled strip, the emblem beside the name, the name
+      // again in another script, the motto, and the terms in a ruled strip.
+      Column {
+        fill: width
+        gap: 4
+        padding: [12, 10]
+        border: 1
+        borderColor: ink
+        radius: 10
+        Row {
+          fill: width
+          align: center
+          if startsWith(cityL, "IP") {
+            TsBox { }
+          } else {
+            Text { text: cityL; font: S.dateFont == cjk ? cjk : bodyB; fontSize: 10; letterSpacing: 2; color: ink }
+          }
+          Spacer { weight: 1 }
+          if lookP <= 1 {
+            BtcBox { }
+          } else {
+            Text { text: P.cityR; font: bodyB; fontSize: 10; letterSpacing: 2; color: ink }
+          }
+        }
+        if len(S.vname) > 0 {
+          // East Asian papers: the name upright at the right, the rest beside it.
+          Row {
+            fill: width
+            align: center
+            gap: 10
+            Column {
+              weight: 1
+              gap: 4
+              align: center
+              Row {
+                align: center
+                gap: 10
+                Emblem { w: 70 }
+                Ear { top: S.earTop; bottom: S.earBottom }
+              }
+              Text { text: sub; font: headline; fontWeight: 900; fontSize: 19; letterSpacing: 3; color: rubric; align: center; maxLines: 2 }
+              Text { text: censor; font: bodyB; fontSize: 9.5; letterSpacing: 2; color: ink; align: center; maxLines: 2 }
+              Text { text: motto; font: S.mottoFont; fontSize: 17; color: rubric; align: center; maxLines: 1 }
+              Text { text: motto2; font: bodyI; fontSize: 10.5; color: faded; align: center; maxLines: 2 }
+            }
+            Upright { }
+          }
+          ArchBtn { }
+        } else {
+          Row {
+            fill: width
+            align: center
+            gap: 6
+            // The London paper sets its name across the page, with no emblem or ear beside it.
+            if S.emblem != "crown" {
+              Emblem { w: wide ? 96 : 76 }
+            }
+            Text { text: S.name; font: S.nameFont; fontSize: wide ? S.wideSize : S.nameSize; color: ink; align: center; maxLines: 2; weight: 1; fill: width }
+            if S.emblem != "crown" {
+              Ear { top: S.earTop; bottom: S.earBottom }
+            }
+          }
+          ArchBtn { }
+          if S.sub != "" {
+            Row {
+              fill: width
+              align: center
+              gap: 8
+              Spacer { weight: 1 }
+              Text { text: S.sub; font: headline; fontWeight: 900; fontSize: 22; letterSpacing: 5; color: rubric; maxLines: 1 }
+              Spacer { weight: 1 }
+            }
+          }
+          Text { text: censor; font: bodyB; fontSize: 10.5; letterSpacing: 4; color: ink; align: center; maxLines: 1 }
+          Text { text: motto; font: S.mottoFont; fontSize: 16; color: faded; align: center; maxLines: 1 }
+          if motto2 != "" {
+            Text { text: motto2; font: bodyI; fontSize: 10.5; color: faded; align: center; maxLines: 1 }
+          }
+        }
+        Row {
+          fill: width
+          align: center
+          Term { what: P.terms[0]; price: S.terms[0][1] }
+          Term { what: P.terms[1]; price: S.terms[1][1] }
+          Term { what: P.terms[2]; price: S.terms[2][1] }
+        }
+      }
+      Column {
+        fill: width
+        gap: 6
+        padding: [12, 10]
+        border: 1
+        borderColor: ink
+        radius: 10
+        Row {
+          fill: width
+          align: center
+          Text { text: "${S.issuePre}${issue}${S.issuePost}"; font: S.dateFont == cjk ? cjk : bodyB; fontSize: 11; color: ink }
+          Spacer { weight: 1 }
+          Text { text: fmtTime(now, S.datePat, null, T.dateLoc); font: S.dateFont; fontSize: 11; color: ink }
+          Spacer { weight: 1 }
+          Text { text: place; font: S.dateFont == cjk ? cjk : bodyB; fontSize: 11; color: ink }
+        }
+        Text { text: tale; font: bodyI; fontSize: 18; color: ink; align: center; maxLines: 4; fill: width }
+      }
+
+      if mode == "deals" {
+        if games == [] {
+          Spacer { height: 80 }
+          Text { text: deals == null ? T.loading : T.nodeals; font: bodyI; fontSize: 16; color: faded; align: center }
+          Spacer { height: 80 }
+        } else {
+          Column {
+            fill: width
+            gap: 6
+            padding: [0, 6]
+            WheadBox { label: "❦  ${T.worktree}:  ${T.deals}  ❦" }
+            for g in games key g.id { Deal { g: g } }
+          }
+        }
+      } else if mode == "cve" {
+        Column {
+          fill: width
+          gap: 6
+          padding: [0, 6]
+            WheadBox { label: "❦  ${T.worktree}:  ${T.cve} · ${len(cveShown)}  ❦" }
+          Row {
+            fill: width
+            gap: 4
+            CveF { label: "ALL"; f: "ALL" }
+            CveF { label: "CRITICAL"; f: "CRITICAL" }
+            CveF { label: "HIGH"; f: "HIGH" }
+            CveF { label: "MEDIUM"; f: "MEDIUM" }
+            CveF { label: "LOW"; f: "LOW" }
+            if cveZero { CveF { label: "0-DAY"; f: "ZERO" } }
+          }
+          if len(cveShown) == 0 {
+            Text { text: nvd != null && nvd.ok ? T.nocve : T.loading; font: bodyI; fontSize: 16; color: faded; align: center; padding: [0, 24] }
+          } else {
+            for v in cveShown key v.id { Cve { v: v } }
+          }
+        }
+      } else if mode == "chats" {
+        Column {
+          fill: width
+          gap: 6
+          padding: [0, 6]
+          Row {
+            fill: width
+            gap: 6
+            Row {
+              weight: 2
+              border: 1
+              borderColor: ink
+              radius: 10
+              onTap: { if chatWho == "ai" { chatWho = "human" } else { chatWho = "ai" } }
+              Text { text: "AI"; font: bodyB; fontSize: 11; letterSpacing: 2; weight: 1; align: center; padding: [8, 5]; background: chatWho == "ai" ? ink : transparent; color: chatWho == "ai" ? paper : ink }
+              Text { text: T.human; font: bodyB; fontSize: 11; letterSpacing: 2; weight: 1; align: center; padding: [8, 5]; background: chatWho == "human" ? ink : transparent; color: chatWho == "human" ? paper : ink }
+            }
+            Text {
+              text: priv ? "❦ ${T.privB}" : T.privB
+              font: bodyB; fontSize: 11; letterSpacing: 2; weight: 1; align: center; padding: [8, 5]
+              color: priv ? paper : ink; background: priv ? ink : transparent
+              border: 1; borderColor: ink; radius: 10
+              onTap: { if priv { priv = false } else { priv = true } }
+            }
+          }
+            WheadBox { label: "❦  ${T.worktree}:  ${T.chats} · ${chatWho == "ai" ? len(chatOrdered) : len(chatsH)}  ❦" }
+          if chatWho == "human" {
+            if len(chatsH) == 0 {
+              Text { text: nof.available ? T.nochats : T.loading; font: bodyI; fontSize: 16; color: faded; align: center; padding: [0, 24] }
+            } else {
+              for i in chatsHShown key i.key { Hchat { i: i } }
+            }
+          } else if len(chatOrdered) == 0 {
+            Text { text: h != null ? T.nochats : T.loading; font: bodyI; fontSize: 16; color: faded; align: center; padding: [0, 24] }
+          } else {
+            for s in chatShown key s.id { Chat { s: s } }
+          }
+        }
+      } else if news == null {
+        WheadBox { label: "❦  ${T.worktree}:  ${T.newsMode} · ${T.tabs[tabD]}  ❦" }
+        Spacer { height: 80 }
+        Text { text: T.loading; font: bodyI; fontSize: 16; color: faded; align: center }
+        Spacer { height: 80 }
+      } else if lead == null {
+        WheadBox { label: "❦  ${T.worktree}:  ${T.newsMode} · ${T.tabs[tabD]}  ❦" }
+        Spacer { height: 80 }
+        Text { text: T.none[tabD] ?? T.none[0]; font: bodyI; fontSize: 16; color: faded; align: center }
+        Spacer { height: 80 }
+      } else {
+        WheadBox { label: "❦  ${T.worktree}:  ${T.newsMode} · ${T.tabs[tabD]}  ❦" }
+        // The leading story.
+        Column {
+          fill: width
+          gap: 6
+          border: 1; borderColor: ink; radius: 10; padding: [12, 10]
+          onTap: url(lead.link)
+          Row {
+            fill: width
+            align: center
+            gap: 8
+            Spacer { weight: 1 }
+            Text { text: "❦  ${T.cry[tabD]}  ❦"; font: bodyB; fontSize: 11; letterSpacing: 3; color: rubric }
+            Spacer { weight: 1 }
+          }
+          Text { text: lead.title; font: headline; fontWeight: 900; fontSize: wide ? 28 : 22; color: ink; align: center; maxLines: 6 }
+          if lead.img != null {
+            Box {
+              fill: width
+              align: topEnd
+              Print { src: lead.img; h: wide ? 240 : 190; fe: "auto" }
+              Stamp { }
+            }
+          }
+          Text { spans: [{text: sub(lead.text, 0, 1), font: headline, fontWeight: 900, fontSize: 26, color: rubric}, drop(lead.text, 1)]; font: body; fontSize: 14; color: ink; maxLines: 7 }
+          Text { text: "— " + lead.time + " · " + (T.saysPre == "" ? "" : T.saysPre + " ") + lead.src + T.saysPost; font: bodyI; fontSize: 11; color: faded; align: end; maxLines: 1 }
+        }
+
+        // The rest, one story box per row, like the game deals.
+        Column {
+          fill: width
+          gap: 8
+          for s in rest { Story { s: s; pic: true } }
+        }
+
+      }
+
+        // Self advertising: the subnet console's session, framed as old papers framed their notices.
+        Column {
+          fill: width
+          border: 2
+          borderColor: ink
+          radius: 10
+          padding: 3
+          Column {
+            fill: width
+            gap: 3
+            border: 1
+            borderColor: ink
+            radius: 10
+            padding: [12, 8]
+            Text { text: T.selfAd; font: bodyI; fontSize: 10.5; color: faded; align: center }
+            Text { text: "SUBNET"; font: cyber; fontSize: 22; letterSpacing: 3; color: rubric; align: center; maxLines: 1 }
+            Row {
+              fill: width
+              gap: 8
+              Text { text: T.server; font: mono; fontSize: 11; color: faded; width: 52 }
+              Text { text: srv; font: mono; fontSize: 11; color: srv == "up" ? ink : rubric; weight: 1 }
+            }
+            Row {
+              fill: width
+              gap: 8
+              Text { text: T.style; font: mono; fontSize: 11; color: faded; width: 52 }
+              Text { text: sty; font: mono; fontSize: 11; color: ink; weight: 1 }
+            }
+            Row {
+              fill: width
+              gap: 8
+              Text { text: T.dev; font: mono; fontSize: 11; color: faded; width: 52 }
+              Text { text: dev; font: mono; fontSize: 11; color: dev == "on" ? ink : faded; weight: 1 }
+            }
+          }
+        }
+
+      // Colophon.
+      Text { text: T.colophon; font: bodyI; fontSize: 10; color: faded; align: center }
+
+      // The foot of the page: a swipe up here opens the app drawer, as home's swipe up does. Only this
+      // strip takes the touch, so the page around it still scrolls.
+      Column {
+        fill: width
+        gap: 3
+        padding: [4, 2]
+        onTouch: {
+          if first(touches) != null {
+            touchFrom = first(touches).startY
+            touchY = first(touches).y
+          } else if touchFrom - touchY > 48 {
+            launcher("drawer")
+          }
+        }
+        Text { text: T.swipeUp; font: bodyB; fontSize: 10; letterSpacing: 3; color: faded; align: center }
+      }
+      Spacer { height: screenInset + 8 }
+    }
+  }
+}

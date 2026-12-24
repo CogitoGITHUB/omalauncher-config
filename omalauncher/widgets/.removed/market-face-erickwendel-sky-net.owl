@@ -1,5 +1,5 @@
 face "sky.net" {
-  meta { description: "Live aircraft on a 3D globe: zoom from the planet to your street, tap a plane for its route. Works offline from saved planes and maps; light on battery, it animates only while on screen."; version: "1.4.1"; license: "MIT"; category: "world"; owl: 29 }
+  meta { description: "Live aircraft on a 3D globe: zoom from the planet to your street, tap a plane for its route. Works offline from saved planes and maps; light on battery, it animates only while on screen."; version: "1.4.2"; license: "MIT"; category: "world"; owl: 29 }
 
   requires { pacman: ["curl", "jq"] }
 
@@ -1771,7 +1771,7 @@ face "sky.net" {
       Row {
         gap: 8
         align: center
-        Text { text: "sky.net"; style: title; font: mono; color: accent; maxLines: 1; weight: 1 }
+        Text { text: "sky.net"; style: title; fontSize: W < 360 ? 17 : null; font: mono; color: accent; maxLines: 1; weight: 1 }
         // Following: heading up turns the view so the plane flies up the screen (its arrow shows where it flies).
         // It replaced the north-up button; ⌂ home turns north up again.
         if fG {
@@ -2027,9 +2027,10 @@ face "sky.net" {
         weight: 1
         Spacer { weight: 1 }
         if !settingsOpen && !searchOpen && !layersOpen && screenInset < 120 {
-          Column {
+          // A low screen has them two or three across, so none is squeezed.
+          Flow {
+            width: H < 400 ? 180 : H < 560 ? 118 : 56
             gap: 6
-            justify: center
             Box { onTap: dist = clamp(dist / 1.6, 2, 40000); SideBtn { icon: "+"; cap: "zoom in" } }
             Box { onTap: dist = clamp(dist * 1.6, 2, 40000); SideBtn { icon: "−"; cap: "zoom out" } }
             if selP == null {

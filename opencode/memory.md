@@ -5,7 +5,7 @@ that project's AGENTS.md.
 
 ## Paths
 
-- Ecosystem root: `/root/subnet/core` (moved from the long `universe/.../linux/core` path; a temporary compat symlink may still sit there).
+- Ecosystem root: `/root/subnet/subnet-engine` (moved from the long `universe/.../linux/core` path; a temporary compat symlink may still sit there).
 - Repo: `/root/subnet` (git, origin `https://github.com/CogitoGITHUB/subnet.git`).
 - Shared cargo target dir: `/root/run-cargo-target`.
 - OpenCode config: `/root/.config/opencode` - `cli.json` for TUI settings, `opencode.json` for server config, `skills/` for skills.

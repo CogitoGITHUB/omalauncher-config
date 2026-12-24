@@ -1,0 +1,16 @@
+widget "terminal" {
+  page: 1
+  order: 5
+  size: 6x4
+  minSize: 2x2
+  padding: 0
+
+  meta { owl: 2 }
+
+  // A real shell in the tile. Tap it to type; tap outside it or press Back to let go.
+  // The loop starts a new shell as soon as one exits, so the terminal never stops
+  // on its "exit, tap to reload" hint, which didn't restart it when tapped.
+  // --norc keeps .bashrc from starting console in the tile; the echo shows when
+  // the shell really is dying instead of the launcher just losing the window.
+  Terminal { command: "while :; do bash --norc; echo '[shell exited, restarting]'; sleep 1; done" }
+}

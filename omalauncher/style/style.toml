@@ -5,7 +5,6 @@
 version = 1
 theme = "monochrome-dark"
 background = "black.jpg"
-wallpaper = "wallpaper-jellyfish.owl"
 font = "Adwaita Mono"
 
 [home]
@@ -18,22 +17,21 @@ parallax = false
 page-turn = "curl"
 home-page = 3
 columns = 9
-cover-screen = false
-unfolded-layout = true
 
 [widgets]
-gaps-in = 1
-gaps-out = 1
-opacity = 0
+gaps-in = 0
+gaps-out = 0
+opacity = 1
+frost = true
 border-width = 1
 
 [screens]
 gaps-out = 0
 border-width = 1
+wrap = true
 
 [keybar]
-gaps-out = 1
-border-width = 1
+gaps-out = 2
 
 [icons]
 monochrome = true
@@ -43,18 +41,21 @@ scale = 0.5
 
 [status-bar]
 shown = false
+framed = true
 border-width = 1
 
 [navigation-bar]
+framed = true
 border-width = 1
 
 [terminal]
 text = 10
 keyboard-suggestions = false
-splash = ["warp"]
+splash = ["torus"]
 
 [window]
 keyboard-button = false
 
 [gestures]
-swipe-down = "status-deck.owl"
+swipe-up = "subnet-app-drawer.owl"
+swipe-down = "subnet-info-deck.owl"

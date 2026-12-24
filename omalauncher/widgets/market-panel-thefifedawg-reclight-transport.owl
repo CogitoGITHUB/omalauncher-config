@@ -2,7 +2,7 @@ panel "reclight transport" {
   // Swipe down for a cassette deck's faceplate: a tape-counter clock, VU meters for battery, storage and volume, a
   // volume fader, the transport keys for what's playing, three switches and a next-alarm line.
   // Only theme color names are used, so it follows whichever theme is active; it's drawn for reclight.
-  meta { description: "Cassette deck faceplate: clock, VU meters, fader, keys"; version: "1.0"; license: "MIT"; category: "system"; owl: 13 }
+  meta { description: "Cassette deck faceplate: clock, VU meters, fader, keys"; version: "1.0.1"; license: "MIT"; category: "system"; owl: 13 }
   opacity: 1
 
   source bat = android.battery
@@ -13,12 +13,19 @@ panel "reclight transport" {
   source al = android.alarm
   source now = clock every 30s
 
-  let wide = (screenWidth ?? 400) > 560
+  let sw = screenWidth ?? 400
+  let sh = screenHeight ?? 620
+  let wide = sw > 560
+  // A phone on its side: the clock and meters on the left, what's playing on the right.
+  let beside = wide && sh < 560 && sw > sh * 1.2
+  let small = sw < 360
   let hhmm = fmtTime(now, "HHmm")
   let sto = sys.storage != null && sys.storage.total > 0 ? sys.storage.used / sys.storage.total * 100 : 0
   let dur = num(md.duration, 0)
   let pos = num(md.position, 0)
-  let k = clamp((screenHeight ?? 620) / 620, 0.9, 1.3)
+  let k = clamp(sh / 620, 0.9, wide && sh > 900 ? 1.8 : 1.3)
+  // The clock's digits, as wide as leaves room for the date.
+  let digitW = beside ? clamp(((sw - 52) / 2 - 126) / 4, 40, 76) : wide ? 76 * max(1, k / 1.3) : small ? 46 : 54
   let frac = dur > 0 ? clamp(pos / dur, 0, 1) : 0
 
   component Digit(ch, w, h) {
@@ -181,6 +188,47 @@ panel "reclight transport" {
     Text { text: t; fontSize: 10; bold: true; color: muted }
   }
 
+  component Clock {
+    Row {
+      fill: width
+      gap: 4
+      align: center
+      for i in range(4) {
+        Digit { ch: sub(hhmm, i, i + 1); w: digitW; h: beside ? digitW * 1.25 : (wide ? 90 : 66) * k }
+      }
+      Column {
+        gap: 4
+        padding: [0, 0, 0, 10]
+        Text { text: upper(fmtTime(now, "EEE dd MMM")); fontSize: 13; bold: true }
+        Row {
+          gap: 6
+          Text { text: "alarm"; visible: !small && digitW > 50; fontSize: 10; color: muted }
+          Text { text: al.set && al.time > now ? upper(fmtTime(al.time, "EEE HH:mm")) : "none"; fontSize: 13; bold: true; color: accent }
+        }
+      }
+    }
+  }
+  component Meters {
+    Column {
+      fill: width
+      gap: 10 * k
+      Row {
+        fill: width
+        gap: 0
+        Meter { value: bat.level; label: wide ? "BATTERY" : "BAT"; shown: "${round(num(bat.level, 0))}%" }
+        Meter { value: sto; label: wide ? "STORAGE" : "STO"; shown: "${round(sto)}%" }
+        Meter { value: v.level; label: wide ? "VOLUME" : "VOL"; shown: v.muted ? "mute" : "${v.level}%" }
+      }
+      Row {
+        fill: width
+        gap: 10
+        align: center
+        Label { t: "FADER" }
+        Slider { value: num(v.level, 0); min: 0; max: 100; step: 5; live: true; color: accent; track: surface; weight: 1; onChange: volume(value) }
+      }
+    }
+  }
+
   Column {
     fill: true
     gap: 10 * k
@@ -194,69 +242,61 @@ panel "reclight transport" {
       Box { size: 14; radius: 7; background: accent; border: 1.6; borderColor: foreground }
     }
     Rule { h: 6 }
-    Spacer { weight: 1 }
-
-    Row {
-      fill: width
-      gap: 4
-      align: center
-      for i in range(4) {
-        Digit { ch: sub(hhmm, i, i + 1); w: wide ? 76 : 54; h: (wide ? 90 : 66) * k }
-      }
-      Column {
-        gap: 4
-        padding: [0, 0, 0, 10]
-        Text { text: upper(fmtTime(now, "EEE dd MMM")); fontSize: 13; bold: true }
-        Row {
-          gap: 6
-          Text { text: "alarm"; fontSize: 10; color: muted }
-          Text { text: al.set && al.time > now ? upper(fmtTime(al.time, "EEE HH:mm")) : "none"; fontSize: 13; bold: true; color: accent }
-        }
-      }
-    }
-    Spacer { weight: 1 }
-    Rule { h: 3 }
-
-    Row {
-      fill: width
-      gap: 0
-      Meter { value: bat.level; label: wide ? "BATTERY" : "BAT"; shown: "${round(num(bat.level, 0))}%" }
-      Meter { value: sto; label: wide ? "STORAGE" : "STO"; shown: "${round(sto)}%" }
-      Meter { value: v.level; label: wide ? "VOLUME" : "VOL"; shown: v.muted ? "mute" : "${v.level}%" }
-    }
-    Row {
-      fill: width
-      gap: 10
-      align: center
-      Label { t: "FADER" }
-      Slider { value: num(v.level, 0); min: 0; max: 100; step: 5; live: true; color: accent; track: surface; weight: 1; onChange: volume(value) }
-    }
-    Spacer { weight: 1 }
-    Rule { h: 3 }
-
-    if wide {
+    if beside {
       Row {
         fill: width
-        gap: 14
+        gap: 20
+        align: top
         Column {
           weight: 1
-          gap: 10
-          Playing { }
+          gap: 10 * k
+          Clock { }
+          Rule { h: 3 }
+          Meters { }
         }
         Column {
           weight: 1
-          gap: 10
-          Label { t: "KEYS" }
+          gap: 10 * k
+          Playing { }
           Keys { }
-          Label { t: "SWITCHES" }
           Switches { }
         }
       }
     } else {
-      Playing { }
       Spacer { weight: 1 }
-      Keys { }
-      Switches { }
+
+      Clock { }
+      Spacer { weight: 1 }
+      Rule { h: 3 }
+
+      Meters { }
+      Spacer { weight: 1 }
+      Rule { h: 3 }
+
+      if wide {
+        Row {
+          fill: width
+          gap: 14
+          Column {
+            weight: 1
+            gap: 10
+            Playing { }
+          }
+          Column {
+            weight: 1
+            gap: 10
+            Label { t: "KEYS" }
+            Keys { }
+            Label { t: "SWITCHES" }
+            Switches { }
+          }
+        }
+      } else {
+        Playing { }
+        Spacer { weight: 1 }
+        Keys { }
+        Switches { }
+      }
     }
   }
 }

@@ -1,2 +1,0 @@
-runtime: warning: runs `agent-workspace-session-0.pid`, which isn't installed; add its package to requires { pacman: [...] }
-runtime: ws: timed out after 30s; add `timeout 30s` to the source if it needs longer

@@ -33,7 +33,7 @@ await page.screenshot({ path: "live.png" });
 await browser.close();
 ```
 
-`/root/subnet/core/console/web-interface/web-read.mjs` is this script ready
+`/root/subnet/subnet-engine/engine-console/web-interface/web-read.mjs` is this script ready
 to run: `node web-read.mjs [url] [wait-ms]`.
 
 ## What goes wrong without it

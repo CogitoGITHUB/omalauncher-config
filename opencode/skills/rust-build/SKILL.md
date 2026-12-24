@@ -5,16 +5,16 @@ description: How to build, check and test Rust in the console ecosystem on this 
 
 # Rust builds here
 
-Ecosystem root: `/root/subnet/core`. Every path below is relative to it.
+Ecosystem root: `/root/subnet/subnet-engine`. Every path below is relative to it.
 
 ## Where the workspaces are
 
 | tree | crate command |
 |------|---------------|
-| `console/console` | the shell and its TUIs: `cargo build -p console@0.116.2`, `cargo check -p console-screen`, `-p console-settings`, `-p console-entry` |
-| `console/editor/editor/editor` | the editor: `cargo check --bin hot-path` |
+| `engine-console/console` | the shell and its TUIs: `cargo build -p console@0.116.2`, `cargo check -p console-screen`, `-p console-settings`, `-p console-entry` |
+| `engine-console/editor/editor/editor` | the editor: `cargo check --bin hot-path` |
 | `runpm/package-manager` | the package manager: `cargo check`, `cargo build -p subnet-pm` |
-| `console/rmp`, `console/finder`, `console/history`, `console/ssh/ssh-manager`, `console/screen/zellij`, `console/server` | each its own workspace |
+| `engine-console/rmp`, `engine-console/finder`, `engine-console/history`, `engine-console/ssh/ssh-manager`, `engine-console/screen/zellij`, `engine-console/server` | each its own workspace |
 
 ## Speed and sharing
 

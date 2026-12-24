@@ -26,25 +26,25 @@ app-tiles = true
 recent-apps = true
 
 # Android apps open with an animation, growing out of where they were tapped; false opens them instantly. The launcher's own screens and owl apps always open instantly.
-app-animation = true
+app-animation = false
 
 # The empty page left of home's leftmost, inviting a new face; false ends home at its own first page.
-empty-page-left = false
+empty-page-left = true
 
 # The empty page after home's last, for new tiles; false shows it only while a tile is carried, to drop it on.
-empty-page-right = false
+empty-page-right = true
 
 # The wallpaper slides a little as home's pages are swiped, the Android wallpaper too; false holds it still, centered.
 parallax = true
 
 # How home's pages turn when swiped: "flat" slides them across, "curl" bends the sheet over a spine.
-page-turn = "curl"
+page-turn = "flat"
 
 # The page home opens on and Home returns to: 1 is the first page of tiles, 0 the face left of it, -1 the one left of that. A number with no page of its own takes the first page after it, or the last page when it is past them all.
-home-page = -1
+home-page = 1
 
 # Columns of home's grid. Fewer make bigger cells, and apps show their names under their icons once a cell is tall enough.
-columns = 20
+columns = 6
 
 # One page even on a screen shaped like an unfolded foldable's; false shows two there, auto-detected from the screen's shape and width.
 single-page = false
@@ -66,10 +66,10 @@ gaps-in = 6
 gaps-out = 6
 
 # How much widgets, terminal widgets among them, the prompt bar and the rails cover the wallpaper: 0 clear, 1 solid. The system bars' bands have their own.
-opacity = 0
+opacity = 0.88
 
 # The wallpaper behind widgets, the prompt bar and the rails blurred, like frosted glass, under widgets.opacity's tint.
-frost = true
+frost = false
 
 # How thick widgets' outlines are, in dp. 0 draws none, but the focused one's.
 border-width = 2
@@ -88,29 +88,29 @@ gaps-out = 6
 border-width = 2
 
 # Full-screen panels (settings, style, the stores) fill the screen to its edges, their outline running along its rounded corners, instead of sitting screens.gaps-out in from them.
-wrap = true
+wrap = false
 
 [keybar]
 # Space in dp from the terminal key bar's frame to the screen's sides and the keyboard.
-gaps-out = 0
+gaps-out = 6
 
 # How thick the terminal key bar's frame is, in dp. 0 draws none.
-border-width = 1
+border-width = 2
 
 [icons]
 # App icons as silhouettes in the accent color, as on Omarchy, rather than in their own colors.
-monochrome = true
+monochrome = false
 
 # An installed icon pack's package name (Arcticons: "com.donnnno.arcticons") whose icons Android apps take; apps it doesn't cover keep their own. Unset: apps' own icons. Works with icons.monochrome.
 # pack = "…"
 
 [corners]
 # Multiplies every frame's corner radius: 0 square (Omarchy), 0.5 soft, 1 round like stock Android.
-scale = 0.5
+scale = 0
 
 [status-bar]
 # Android's status bar on home; false hides it until a swipe down from the top edge.
-shown = false
+shown = true
 
 # Android's status bar at the top of home on a band of the tiles' glass; false leaves the bare wallpaper.
 framed = false
@@ -129,7 +129,7 @@ border-width = 2
 
 [navigation-bar]
 # Android's gesture or button bar on home on a band of the tiles' glass; false leaves the bare wallpaper.
-framed = true
+framed = false
 
 # The band's color: "theme" is the theme's background, like the tiles.
 background = "theme"
