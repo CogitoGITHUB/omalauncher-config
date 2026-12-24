@@ -1,15 +1,13 @@
 panel "Subnet Info Deck" {
   // A TUI-style deck for swiping down on home: multi-city clock, weather,
   // the phone's controls and this Linux system's state.
-  meta { owl: 19; description: "Subnet Home style info deck: multi-city clock, weather, controls and system info, in rounded boxes"; version: "2.9"; license: "MIT"; category: "system" }
+  meta { owl: 23; description: "Subnet Home style info deck: multi-city clock, weather, controls and system info, in rounded boxes"; version: "3.5"; license: "MIT"; category: "system" }
   opacity: 0.97
   keyboard: false
 
-  requires { pacman: ["procps-ng", "gawk"] }
+  requires { pacman: ["procps-ng", "gawk", "iputils", "iproute2"] }
 
   source now = clock every 1s
-  source m = android.modes
-  source v = android.volume
   source al = android.alarm
 
   // Weather like the weather-net widget: place from ipapi, forecast from Open-Meteo.
@@ -26,9 +24,64 @@ panel "Subnet Info Deck" {
   state ck24 = true persist
   state ckFmt = 0 persist
   state ckSet = false
+  state tmPop = false
+  state tmSet = false
   let wLat = wCity == "ny" ? 40.7128 : wCity == "paris" ? 48.8566 : wCity == "seoul" ? 37.5665 : wCity == "tokyo" ? 35.6762 : wgeo == null ? null : wgeo.latitude
   let wLon = wCity == "ny" ? -74.006 : wCity == "paris" ? 2.3522 : wCity == "seoul" ? 126.9780 : wCity == "tokyo" ? 139.6503 : wgeo == null ? null : wgeo.longitude
   source wx = http(wLat == null ? null : "https://api.open-meteo.com/v1/forecast?latitude=${enc(str(wLat))}&longitude=${enc(str(wLon))}&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,relative_humidity_2m,is_day&hourly=temperature_2m,weather_code,precipitation_probability&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset&forecast_days=7&timezone=auto") every 30m timeout 15s json
+  source aq = http(wLat == null ? null : "https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${enc(str(wLat))}&longitude=${enc(str(wLon))}&current=us_aqi,european_aqi,pm2_5,pm10,nitrogen_dioxide,sulphur_dioxide,ozone,carbon_monoxide,ammonia,dust,uv_index,aerosol_optical_depth&hourly=us_aqi,pm2_5&timezone=auto&forecast_days=2") every 20m json timeout 15s status
+  source sys = stream("""
+    mf=/proc/meminfo
+    pingCount=0
+    ping_ms=0
+    read -r _ a b c d e f g h _ < /proc/stat; pt=$((a+b+c+d+e+f+g+h)); pi=$((d+e))
+    while :; do
+      sleep 2
+      read -r _ a b c d e f g h _ < /proc/stat; t=$((a+b+c+d+e+f+g+h)); id=$((d+e))
+      dt=$((t-pt)); di=$((id-pi)); pt=$t; pi=$id
+      cpu=$(( dt>0 ? (100*(dt-di))/dt : 0 ))
+      while read -r k v _; do case $k in MemTotal:) mt=$v;; MemAvailable:) ma=$v;; SwapTotal:) st=$v;; SwapFree:) sf=$v;; esac; done < "$mf"
+      read -r ds du < <(df -B1 --output=size,used / | tail -1)
+      read -r up _ < /proc/uptime
+      fs=0; fn=0; for x in /sys/devices/system/cpu/cpu[0-9]*/cpufreq/scaling_cur_freq; do [ -r "$x" ] && { read -r v < "$x"; fs=$((fs+v)); fn=$((fn+1)); }; done
+      ps=$(ps -e --no-headers 2>/dev/null | wc -l)
+      vpn=0; vkind="tun"
+      ip -br addr 2>/dev/null | grep -qE '^tun[0-9]+ .*UP' && vpn=1
+      ip route 2>/dev/null | grep -qE '^default.*dev tun' && vpn=1
+      if [ $vpn -eq 1 ]; then
+        pingCount=$((pingCount + 1))
+        # Ping only every 15 ticks (30 s), as a single ping is not cheap.
+        if [ $pingCount -ge 15 ]; then
+          ping_ms=$(ping -c 1 -W 1 1.1.1.1 2>/dev/null | grep -oP 'time=\K[\d.]+' | head -1)
+          ping_ms=${ping_ms%.*}
+          ping_ms=${ping_ms:-0}
+          pingCount=0
+        fi
+      else
+        pingCount=0
+        ping_ms=0
+      fi
+      printf '{"cpu":%d,"memT":%d,"memU":%d,"swT":%d,"swU":%d,"dT":%d,"dU":%d,"up":%d,"mhz":%d,"cores":%d,"procs":%d,"vpn":%d,"ping":%d}\n' \
+        $cpu $((mt*1024)) $(((mt-ma)*1024)) $((st*1024)) $(((st-sf)*1024)) $ds $du ${up%.*} $(( fn ? fs/fn/1000 : 0 )) $(nproc) $ps $vpn $ping_ms
+    done
+  """) json
+  source bat = android.battery
+  source pw = android.power every 2s
+  source net = android.network every 2s
+
+  state sysDown = 0
+  state sysUpl = 0
+  on net {
+    if old != null && value.uptime > old.uptime && value.rx >= old.rx && value.tx >= old.tx {
+      sysDown = (value.rx - old.rx) / (value.uptime - old.uptime)
+      sysUpl = (value.tx - old.tx) / (value.uptime - old.uptime)
+    }
+  }
+  let sysMemPct = sys.memT ? sys.memU / sys.memT * 100 : null
+  let sysSwPct = sys.swT ? sys.swU / sys.swT * 100 : 0
+  let sysDiskPct = sys.dT ? sys.dU / sys.dT * 100 : null
+  let sysCpuHist = history(sys.cpu, 60)
+  let sysMemHist = history(sysMemPct, 60)
 
   // The language Subnet Home is speaking, written by its face.
   source sl = file("~/.config/omalauncher/subnet-lang")
@@ -36,19 +89,14 @@ panel "Subnet Info Deck" {
   // What's read in the language Subnet Home is speaking. The local clock time
   // and the local weather stay the phone's own.
   let texts = {
-    en: { clock: "clock", weather: "weather", controls: "controls", now: "now", system: "system", vol: "vol", light: "light", display: "display", automatic: "automatic", manual: "manual", alarm: "alarm", kernel: "kernel", load: "load", up: "up", mem: "mem", disk: "disk", shell: "shell ready", feels: "feels", wind: "wind", today: "today", offline: "offline", none: "none", on: "on", off: "off", muted: "muted", torch: "torch", dnd: "dnd", sound: "sound", wLocal: "Local", date: "date", settings: "settings", week: "week", doy: "day of year", left: "days left", zodiac: "zodiac", counts: "week & year counts", seconds: "seconds", cities: "city times", skyBox: "local sky box", h24: "24-hour clock", done: "Done", dateFull: "EEEE, MMMM d, yyyy", loc: "en-US", zod: ["Aries", "Taurus", "Gemini", "Cancer", "Leo", "Virgo", "Libra", "Scorpio", "Sagittarius", "Capricorn", "Aquarius", "Pisces"], wmo: { "0": "clear sky", "1": "mainly clear", "2": "partly cloudy", "3": "overcast", "45": "fog", "48": "icy fog", "51": "light drizzle", "53": "drizzle", "55": "heavy drizzle", "56": "freezing drizzle", "57": "freezing drizzle", "61": "light rain", "63": "rain", "65": "heavy rain", "66": "freezing rain", "67": "freezing rain", "71": "light snow", "73": "snow", "75": "heavy snow", "77": "snow grains", "80": "light showers", "81": "showers", "82": "heavy showers", "85": "snow showers", "86": "snow showers", "95": "thunderstorm", "96": "storm + hail", "99": "storm + hail" } },
-    fr: { clock: "horloge", weather: "météo", controls: "commandes", now: "maintenant", system: "système", vol: "vol", light: "lumière", display: "affichage", automatic: "automatique", manual: "manuel", alarm: "alarme", kernel: "noyau", load: "charge", up: "actif depuis", mem: "mém", disk: "disque", shell: "shell prêt", feels: "ressenti", wind: "vent", today: "aujourd'hui", offline: "hors ligne", none: "aucune", on: "activé", off: "désactivé", muted: "muet", torch: "lampe", dnd: "n.p.d.", sound: "son", wLocal: "Local", date: "date", settings: "réglages", week: "semaine", doy: "jour de l'année", left: "jours restants", zodiac: "zodiaque", counts: "compteurs semaine & année", seconds: "secondes", cities: "heures des villes", skyBox: "boîte ciel local", h24: "horloge 24 h", done: "Terminé", dateFull: "EEEE d MMMM yyyy", loc: "fr-FR", zod: ["Bélier", "Taureau", "Gémeaux", "Cancer", "Lion", "Vierge", "Balance", "Scorpion", "Sagittaire", "Capricorne", "Verseau", "Poissons"], wmo: { "0": "ciel dégagé", "1": "plutôt dégagé", "2": "partiellement nuageux", "3": "couvert", "45": "brouillard", "48": "brouillard givrant", "51": "légère bruine", "53": "bruine", "55": "bruine dense", "56": "bruine verglaçante légère", "57": "bruine verglaçante", "61": "pluie légère", "63": "pluie", "65": "pluie forte", "66": "pluie verglaçante légère", "67": "pluie verglaçante", "71": "neige légère", "73": "neige", "75": "neige forte", "77": "neige en grains", "80": "averses légères", "81": "averses", "82": "averses violentes", "85": "averses de neige", "86": "averses de neige", "95": "orage", "96": "orage et grêle", "99": "orage et grêle" } },
-    ja: { clock: "時計", weather: "天気", controls: "コントロール", now: "現在", system: "システム", vol: "音量", light: "明るさ", display: "表示", automatic: "自動", manual: "手動", alarm: "アラーム", kernel: "カーネル", load: "負荷", up: "稼働時間", mem: "メモリ", disk: "ディスク", shell: "シェル準備完了", feels: "体感", wind: "風", today: "今日", offline: "オフライン", none: "なし", on: "オン", off: "オフ", muted: "ミュート", torch: "ライト", dnd: "おやすみ", sound: "音", wLocal: "現在地", date: "日付", settings: "設定", week: "週", doy: "今年の日", left: "残りの日", zodiac: "星座", counts: "週と年のカウント", seconds: "秒", cities: "都市の時刻", skyBox: "地元の空", h24: "24時間表示", done: "完了", dateFull: "yyyy年M月d日（EEE）", loc: "ja-JP", zod: ["牡羊座", "牡牛座", "双子座", "蟹座", "獅子座", "乙女座", "天秤座", "蠍座", "射手座", "山羊座", "水瓶座", "魚座"], wmo: { "0": "快晴", "1": "おおむね晴れ", "2": "部分的に曇り", "3": "曇り", "45": "霧", "48": "霧氷", "51": "弱い霧雨", "53": "霧雨", "55": "濃い霧雨", "56": "弱い着氷性の霧雨", "57": "着氷性の霧雨", "61": "弱い雨", "63": "雨", "65": "大雨", "66": "弱い着氷性の雨", "67": "着氷性の雨", "71": "軽い雪", "73": "雪", "75": "大雪", "77": "雪の粒", "80": "弱い通り雨", "81": "通り雨", "82": "激しい通り雨", "85": "雪の通り雨", "86": "雪の通り雨", "95": "雷雨", "96": "雹を伴う雷雨", "99": "雹を伴う雷雨" } },
-    ko: { clock: "시계", weather: "날씨", controls: "제어", now: "지금", system: "시스템", vol: "볼륨", light: "밝기", display: "화면", automatic: "자동", manual: "수동", alarm: "알람", kernel: "커널", load: "로드", up: "가동 시간", mem: "메모리", disk: "디스크", shell: "셸 준비됨", feels: "체감", wind: "바람", today: "오늘", offline: "오프라인", none: "없음", on: "켜짐", off: "꺼짐", muted: "음소거", torch: "손전등", dnd: "방해금지", sound: "소리", wLocal: "내 위치", date: "날짜", settings: "설정", week: "주", doy: "올해의 날", left: "남은 날", zodiac: "별자리", counts: "주·연도 카운트", seconds: "초", cities: "도시 시간", skyBox: "로컬 하늘 상자", h24: "24시간 시계", done: "완료", dateFull: "yyyy년 M월 d일 EEEE", loc: "ko-KR", zod: ["양자리", "황소자리", "쌍둥이자리", "게자리", "사자자리", "처녀자리", "천칭자리", "전갈자리", "궁수자리", "염소자리", "물병자리", "물고기자리"], wmo: { "0": "맑음", "1": "대체로 맑음", "2": "부분적으로 흐림", "3": "흐림", "45": "안개", "48": "얼음 안개", "51": "가벼운 이슬비", "53": "이슬비", "55": "짙은 이슬비", "56": "가벼운 얼음 이슬비", "57": "얼음 이슬비", "61": "가벼운 비", "63": "비", "65": "폭우", "66": "가벼운 얼음 비", "67": "얼음 비", "71": "가벼운 눈", "73": "눈", "75": "폭설", "77": "눈알갱이", "80": "가벼운 소나기", "81": "소나기", "82": "격렬한 소나기", "85": "눈 소나기", "86": "눈 소나기", "95": "천둥번개", "96": "우박 동반 천둥번개", "99": "우박 동반 천둥번개" } }
+    en: { clock: "clock", weather: "weather", controls: "controls", now: "now", system: "system", vol: "vol", light: "light", display: "display", automatic: "automatic", manual: "manual", alarm: "alarm", kernel: "kernel", load: "load", up: "up", mem: "mem", disk: "disk", shell: "shell ready", feels: "feels", wind: "wind", today: "today", offline: "offline", none: "none", on: "on", off: "off", muted: "muted", torch: "torch", dnd: "dnd", sound: "sound", wLocal: "Local", sysCpu: "CPU", sysSwap: "Swap", sysBat: "Battery", sysChg: "charging", sysProcs: "procs", sysFree: "free", sysVpnOn: "VPN on", sysVpnOff: "VPN off", sysPingIn: "ping 1.1.1.1", sysPingWait: "pinging…", aqTitle: "Air quality", aqGood: "Good", aqMod: "Moderate", aqSens: "Sensitive", aqUnhealthy: "Unhealthy", aqVery: "Very unhealthy", aqHaz: "Hazardous", aqAbove: "above WHO", aqAll: "All within WHO limits", aqPol: "POLLUTANTS · µg/m³", aqOff: "no connection", date: "date", settings: "settings", week: "week", doy: "day of year", left: "days left", zodiac: "zodiac", counts: "week & year counts", seconds: "seconds", cities: "city times", skyBox: "local sky box", h24: "24-hour clock", done: "Done", dateFull: "EEEE, MMMM d, yyyy", loc: "en-US", zod: ["Aries", "Taurus", "Gemini", "Cancer", "Leo", "Virgo", "Libra", "Scorpio", "Sagittarius", "Capricorn", "Aquarius", "Pisces"], wmo: { "0": "clear sky", "1": "mainly clear", "2": "partly cloudy", "3": "overcast", "45": "fog", "48": "icy fog", "51": "light drizzle", "53": "drizzle", "55": "heavy drizzle", "56": "freezing drizzle", "57": "freezing drizzle", "61": "light rain", "63": "rain", "65": "heavy rain", "66": "freezing rain", "67": "freezing rain", "71": "light snow", "73": "snow", "75": "heavy snow", "77": "snow grains", "80": "light showers", "81": "showers", "82": "heavy showers", "85": "snow showers", "86": "snow showers", "95": "thunderstorm", "96": "storm + hail", "99": "storm + hail" } },
+    fr: { clock: "horloge", weather: "météo", controls: "commandes", now: "maintenant", system: "système", vol: "vol", light: "lumière", display: "affichage", automatic: "automatique", manual: "manuel", alarm: "alarme", kernel: "noyau", load: "charge", up: "actif depuis", mem: "mém", disk: "disque", shell: "shell prêt", feels: "ressenti", wind: "vent", today: "aujourd'hui", offline: "hors ligne", none: "aucune", on: "activé", off: "désactivé", muted: "muet", torch: "lampe", dnd: "n.p.d.", sound: "son", wLocal: "Local", sysCpu: "CPU", sysSwap: "Échange", sysBat: "Batterie", sysChg: "charge", sysProcs: "processus", sysFree: "libre", sysVpnOn: "VPN actif", sysVpnOff: "VPN éteint", sysPingIn: "ping 1.1.1.1", sysPingWait: "ping…", aqTitle: "Qualité de l'air", aqGood: "Bonne", aqMod: "Modérée", aqSens: "Sensible", aqUnhealthy: "Mauvaise", aqVery: "Très mauvaise", aqHaz: "Dangereuse", aqAbove: "au-dessus des seuils OMS", aqAll: "Tous dans les limites OMS", aqPol: "POLLUANTS · µg/m³", aqOff: "pas de connexion", date: "date", settings: "réglages", week: "semaine", doy: "jour de l'année", left: "jours restants", zodiac: "zodiaque", counts: "compteurs semaine & année", seconds: "secondes", cities: "heures des villes", skyBox: "boîte ciel local", h24: "horloge 24 h", done: "Terminé", dateFull: "EEEE d MMMM yyyy", loc: "fr-FR", zod: ["Bélier", "Taureau", "Gémeaux", "Cancer", "Lion", "Vierge", "Balance", "Scorpion", "Sagittaire", "Capricorne", "Verseau", "Poissons"], wmo: { "0": "ciel dégagé", "1": "plutôt dégagé", "2": "partiellement nuageux", "3": "couvert", "45": "brouillard", "48": "brouillard givrant", "51": "légère bruine", "53": "bruine", "55": "bruine dense", "56": "bruine verglaçante légère", "57": "bruine verglaçante", "61": "pluie légère", "63": "pluie", "65": "pluie forte", "66": "pluie verglaçante légère", "67": "pluie verglaçante", "71": "neige légère", "73": "neige", "75": "neige forte", "77": "neige en grains", "80": "averses légères", "81": "averses", "82": "averses violentes", "85": "averses de neige", "86": "averses de neige", "95": "orage", "96": "orage et grêle", "99": "orage et grêle" } },
+    ja: { clock: "時計", weather: "天気", controls: "コントロール", now: "現在", system: "システム", vol: "音量", light: "明るさ", display: "表示", automatic: "自動", manual: "手動", alarm: "アラーム", kernel: "カーネル", load: "負荷", up: "稼働時間", mem: "メモリ", disk: "ディスク", shell: "シェル準備完了", feels: "体感", wind: "風", today: "今日", offline: "オフライン", none: "なし", on: "オン", off: "オフ", muted: "ミュート", torch: "ライト", dnd: "おやすみ", sound: "音", wLocal: "現在地", sysCpu: "CPU", sysSwap: "スワップ", sysBat: "バッテリー", sysChg: "充電中", sysProcs: "プロセス", sysFree: "空き", sysVpnOn: "VPN オン", sysVpnOff: "VPN オフ", sysPingIn: "ping 1.1.1.1", sysPingWait: "ping中…", aqTitle: "空気の質", aqGood: "良い", aqMod: "普通", aqSens: "敏感な人向け", aqUnhealthy: "不健康", aqVery: "非常に不健康", aqHaz: "危険", aqAbove: "WHO基準超過", aqAll: "すべてWHO基準内", aqPol: "汚染物質 · µg/m³", aqOff: "接続なし", date: "日付", settings: "設定", week: "週", doy: "今年の日", left: "残りの日", zodiac: "星座", counts: "週と年のカウント", seconds: "秒", cities: "都市の時刻", skyBox: "地元の空", h24: "24時間表示", done: "完了", dateFull: "yyyy年M月d日（EEE）", loc: "ja-JP", zod: ["牡羊座", "牡牛座", "双子座", "蟹座", "獅子座", "乙女座", "天秤座", "蠍座", "射手座", "山羊座", "水瓶座", "魚座"], wmo: { "0": "快晴", "1": "おおむね晴れ", "2": "部分的に曇り", "3": "曇り", "45": "霧", "48": "霧氷", "51": "弱い霧雨", "53": "霧雨", "55": "濃い霧雨", "56": "弱い着氷性の霧雨", "57": "着氷性の霧雨", "61": "弱い雨", "63": "雨", "65": "大雨", "66": "弱い着氷性の雨", "67": "着氷性の雨", "71": "軽い雪", "73": "雪", "75": "大雪", "77": "雪の粒", "80": "弱い通り雨", "81": "通り雨", "82": "激しい通り雨", "85": "雪の通り雨", "86": "雪の通り雨", "95": "雷雨", "96": "雹を伴う雷雨", "99": "雹を伴う雷雨" } },
+    ko: { clock: "시계", weather: "날씨", controls: "제어", now: "지금", system: "시스템", vol: "볼륨", light: "밝기", display: "화면", automatic: "자동", manual: "수동", alarm: "알람", kernel: "커널", load: "로드", up: "가동 시간", mem: "메모리", disk: "디스크", shell: "셸 준비됨", feels: "체감", wind: "바람", today: "오늘", offline: "오프라인", none: "없음", on: "켜짐", off: "꺼짐", muted: "음소거", torch: "손전등", dnd: "방해금지", sound: "소리", wLocal: "내 위치", sysCpu: "CPU", sysSwap: "스왑", sysBat: "배터리", sysChg: "충전 중", sysProcs: "프로세스", sysFree: "여유", sysVpnOn: "VPN 켜짐", sysVpnOff: "VPN 꺼짐", sysPingIn: "ping 1.1.1.1", sysPingWait: "ping 중…", aqTitle: "대기 질", aqGood: "좋음", aqMod: "보통", aqSens: "민감군 주의", aqUnhealthy: "나쁨", aqVery: "매우 나쁨", aqHaz: "위험", aqAbove: "WHO 기준 초과", aqAll: "전부 WHO 기준 내", aqPol: "오염물질 · µg/m³", aqOff: "연결 없음", date: "날짜", settings: "설정", week: "주", doy: "올해의 날", left: "남은 날", zodiac: "별자리", counts: "주·연도 카운트", seconds: "초", cities: "도시 시간", skyBox: "로컬 하늘 상자", h24: "24시간 시계", done: "완료", dateFull: "yyyy년 M월 d일 EEEE", loc: "ko-KR", zod: ["양자리", "황소자리", "쌍둥이자리", "게자리", "사자자리", "처녀자리", "천칭자리", "전갈자리", "궁수자리", "염소자리", "물병자리", "물고기자리"], wmo: { "0": "맑음", "1": "대체로 맑음", "2": "부분적으로 흐림", "3": "흐림", "45": "안개", "48": "얼음 안개", "51": "가벼운 이슬비", "53": "이슬비", "55": "짙은 이슬비", "56": "가벼운 얼음 이슬비", "57": "얼음 이슬비", "61": "가벼운 비", "63": "비", "65": "폭우", "66": "가벼운 얼음 비", "67": "얼음 비", "71": "가벼운 눈", "73": "눈", "75": "폭설", "77": "눈알갱이", "80": "가벼운 소나기", "81": "소나기", "82": "격렬한 소나기", "85": "눈 소나기", "86": "눈 소나기", "95": "천둥번개", "96": "우박 동반 천둥번개", "99": "우박 동반 천둥번개" } }
   }
   let DL = contains(["en", "fr", "ja", "ko"], sl) ? sl : "en"
   let T = get(texts, DL, texts.en)
 
-  source kernel = cmd("uname -r") every 5m
-  source up = cmd("uptime -p") every 1m
-  source mem = cmd("free -b | awk '/Mem:/ {print $2, $3}'") every 5s
-  source disk = cmd("df -B1 / | awk 'NR==2 {print $2, $3}'") every 1m
-  source load = cmd("cut -d' ' -f1-3 /proc/loadavg") every 5s
 
   let ink = foreground
   let faint = muted
@@ -57,18 +105,19 @@ panel "Subnet Info Deck" {
   let headline = "https://raw.githubusercontent.com/google/fonts/main/ofl/playfairdisplay/PlayfairDisplay%5Bwght%5D.ttf"
   let bodyB = "https://raw.githubusercontent.com/google/fonts/main/ofl/oldstandardtt/OldStandard-Bold.ttf"
 
-  let memTotal = num(words(mem)[0])
-  let memUsed = num(words(mem)[1])
-  let memPct = memTotal ? memUsed / memTotal * 100 : null
-  let diskTotal = num(words(disk)[0])
-  let diskUsed = num(words(disk)[1])
-  let diskPct = diskTotal ? diskUsed / diskTotal * 100 : null
 
   let wcur = wx == null ? null : wx.current ?? null
   let wPlace = wgeo == null ? "" : (wgeo.city ?? "") + ((wgeo.country_code ?? "") != "" ? ", " + wgeo.country_code : "")
   let wPlaceN = wCity == "local" ? wPlace : wCity == "ny" ? "New York, US" : wCity == "paris" ? "Paris, FR" : wCity == "seoul" ? "Seoul, KR" : "Tokyo, JP"
   let wHT = wx == null ? [] : (wx.hourly ?? {}).time ?? []
   let wHIdx = wcur == null ? [] : range(len(wHT)).filter(i => sub(wHT[i], 0, 13) >= sub(wcur.time ?? "", 0, 13))
+  let sysPingText = sys == null ? "" : sys.vpn ? (sys.ping > 0 ? T.sysPingIn + " · " + sys.ping + " ms" : T.sysPingWait) : T.sysVpnOff
+  let aqCur = aq != null && aq.ok ? aq.out.current : null
+  let aqAqi = aqCur != null ? round(aqCur.us_aqi ?? 0) : null
+  let aqEu = aqCur != null ? round(aqCur.european_aqi ?? 0) : null
+  let aqCat = aqAqi == null ? "" : aqAqi <= 50 ? T.aqGood : aqAqi <= 100 ? T.aqMod : aqAqi <= 150 ? T.aqSens : aqAqi <= 200 ? T.aqUnhealthy : aqAqi <= 300 ? T.aqVery : T.aqHaz
+  let aqPols = aqCur == null ? [] : [{ label: "PM2.5", v: aqCur.pm2_5 ?? 0, lim: 15 }, { label: "PM10", v: aqCur.pm10 ?? 0, lim: 45 }, { label: "NO2", v: aqCur.nitrogen_dioxide ?? 0, lim: 25 }, { label: "SO2", v: aqCur.sulphur_dioxide ?? 0, lim: 40 }, { label: "O3", v: aqCur.ozone ?? 0, lim: 100 }, { label: "CO", v: aqCur.carbon_monoxide ?? 0, lim: 4000 }]
+  let aqOver = aqPols.filter(pp => pp.v > pp.lim)
 
   // The date details: weekday counts and the zodiac sign of the day.
   let ckM = num(fmtTime(now, "M")) ?? 1
@@ -103,6 +152,134 @@ panel "Subnet Info Deck" {
   let ckOffMidnight = (ckNoon + 12 - ckHNow + 36) % 24 - 12
   let ckFmts = ["HH:mm", "h:mm a", "EEE HH:mm", "EEE h:mm a", "EEE d MMM · HH:mm", "EEE d MMM · h:mm a", "EEEE d MMMM", "yyyy-MM-dd HH:mm", "MMM d, yyyy · h:mm a"]
 
+  state endsAt = 0 persist
+  state pausedLeft = 0 persist
+  state lengthSec = 30 * 60 persist
+  state unitSec = false persist
+  state beepEvery = 60 persist
+  state buzzEvery = 60 persist
+  state flashEvery = 10 persist
+  state beepUnitSec = false persist
+  state buzzUnitSec = false persist
+  state flashUnitSec = false persist
+  state beepOn = true persist
+  state buzzOn = true persist
+  state flashOn = false persist
+  state alertOn = true persist
+  state warnOn = true persist
+  state repeatOn = false persist
+  state timerName = "timer" persist
+  state doneCount = 0 persist
+  state totalDoneSec = 0 persist
+  state lastMsg = "" persist
+  state beepAt = 0 persist
+  state buzzAt = 0 persist
+  state flashAt = 0 persist
+  state markAt = 0 persist
+  state torchOffAt = 0 persist
+  state flashCount = 0 persist
+
+  let beepUrl = "https://actions.google.com/sounds/v1/alarms/beep_short.ogg"
+  let running = endsAt > now
+  let active = endsAt > 0
+  let leftRaw = endsAt > 0 ? endsAt - now : pausedLeft > 0 ? pausedLeft : lengthSec
+  let left = max(leftRaw ?? lengthSec, 0)
+  let elapsed = clamp(lengthSec - left, 0, lengthSec)
+  let frac = lengthSec > 0 ? clamp(left / lengthSec, 0, 1) : 0
+  let clockText = left >= 3600 ? "${floor(left / 3600)}:${pad(floor(left % 3600 / 60), 2, "0")}:${pad(left % 60, 2, "0")}" : "${pad(floor(left / 60), 2, "0")}:${pad(left % 60, 2, "0")}"
+  let status = running ? "ends ${fmtTime(endsAt, "HH:mm")} · ${fmtDuration(elapsed)} gone${repeatOn ? " · repeats" : ""} — time flies" : pausedLeft > 0 ? "paused · ${fmtDuration(left)} left${repeatOn ? " · repeats" : ""}" : lastMsg != "" ? lastMsg : "ready · ${fmtDuration(lengthSec)}"
+  let beepShort = beepOn && beepEvery > 0 ? (beepEvery % 60 == 0 ? "${floor(beepEvery / 60)}m" : "${beepEvery}s") : "off"
+  let buzzShort = buzzOn && buzzEvery > 0 ? (buzzEvery % 60 == 0 ? "${floor(buzzEvery / 60)}m" : "${buzzEvery}s") : "off"
+  let flashShort = flashOn && flashEvery > 0 ? (flashEvery % 60 == 0 ? "${floor(flashEvery / 60)}m" : "${flashEvery}s") : "off"
+  let summary = "beep ${beepShort} · buzz ${buzzShort} · flash ${flashShort}"
+  let nextText = running ? "next · beep ${beepOn && beepAt > 0 ? fmtDuration(max(beepAt - now, 0)) : "off"} · buzz ${buzzOn && buzzAt > 0 ? fmtDuration(max(buzzAt - now, 0)) : "off"} · flash ${flashOn && flashAt > 0 ? fmtDuration(max(flashAt - now, 0)) : "off"}" : "ready · ${fmtDuration(lengthSec)}"
+  let btnLabel = running ? "pause" : pausedLeft > 0 ? "resume" : "start"
+
+  // The end of a run: everything fires once, then it repeats or stops.
+  at endsAt {
+    if endsAt > 0 {
+      let s = endsAt
+      doneCount = doneCount + 1
+      totalDoneSec = totalDoneSec + lengthSec
+      if beepOn { sound(beepUrl) }
+      if buzzOn { haptic("strong") }
+      if flashOn && flashEvery > 0 { torch(true); torchOffAt = s + 1 }
+      if alertOn { notify("${timerName} done", "${fmtDuration(lengthSec)} are up — time flies") }
+      if repeatOn {
+        lastMsg = "time's up — repeating · ${doneCount} done"
+        endsAt = s + lengthSec
+        beepAt = beepEvery > 0 ? s + beepEvery : 0
+        buzzAt = buzzEvery > 0 ? s + buzzEvery : 0
+        flashAt = flashOn && flashEvery > 0 ? s + flashEvery : 0
+        let m5 = s + 300
+        let w1 = warnOn && lengthSec > 60 ? s + lengthSec - 60 : 0
+        let nxt = w1 > s && w1 < m5 ? w1 : m5
+        markAt = nxt < s + lengthSec ? nxt : 0
+      } else {
+        lastMsg = "time's up — ${fmtDuration(lengthSec)} done"
+        endsAt = 0
+        beepAt = 0
+        buzzAt = 0
+        flashAt = 0
+        markAt = 0
+      }
+    }
+  }
+
+  // A notification every 5 minutes gone, and at 1 minute left.
+  at markAt {
+    if markAt > 0 && markAt < endsAt {
+      let mm = markAt
+      if alertOn { notify(timerName, "${fmtDuration(max(endsAt - mm, 0))} left — time flies") }
+      let m5 = mm + 300
+      let w1 = warnOn && endsAt - 60 > mm ? endsAt - 60 : 0
+      let nxt = w1 > mm && w1 < m5 ? w1 : m5
+      markAt = nxt < endsAt ? nxt : 0
+    } else {
+      markAt = 0
+    }
+  }
+
+  // Each alert runs on its own schedule, even while the page is off screen.
+  at beepAt {
+    if beepAt > 0 && beepAt < endsAt && beepEvery > 0 {
+      if beepOn { sound(beepUrl) }
+      let n = beepAt + beepEvery
+      beepAt = n < endsAt ? n : 0
+    } else {
+      beepAt = 0
+    }
+  }
+
+  at buzzAt {
+    if buzzAt > 0 && buzzAt < endsAt && buzzEvery > 0 {
+      if buzzOn { haptic("medium") }
+      let n = buzzAt + buzzEvery
+      buzzAt = n < endsAt ? n : 0
+    } else {
+      buzzAt = 0
+    }
+  }
+
+  at flashAt {
+    if flashAt > 0 && flashAt < endsAt && flashEvery > 0 && flashOn {
+      torch(true)
+      torchOffAt = flashAt + 1
+      flashCount = flashCount + 1
+      let n = flashAt + flashEvery
+      flashAt = n < endsAt ? n : 0
+    } else {
+      flashAt = 0
+    }
+  }
+
+  at torchOffAt {
+    if torchOffAt > 0 {
+      torch(false)
+      torchOffAt = 0
+    }
+  }
+
   // One TUI meter: a label, ten cells and the percentage.
   component Meter(label, pct, tint = accent) {
     Row {
@@ -115,7 +292,50 @@ panel "Subnet Info Deck" {
     }
   }
 
-  component Heading(title) {
+    component AqScale(aqi) {
+    Canvas {
+      fill: width
+      height: 12
+      rect(0, 0, width, 12, fill: alpha(ink, 0.12), radius: 6)
+      rect(0, 0, width * 0.167, 12, fill: alpha(ink, 0.2))
+      rect(width * 0.167, 0, width * 0.167, 12, fill: alpha(ink, 0.35))
+      rect(width * 0.334, 0, width * 0.166, 12, fill: alpha(ink, 0.5))
+      rect(width * 0.5, 0, width * 0.167, 12, fill: alpha(ink, 0.65))
+      rect(width * 0.667, 0, width * 0.333, 12, fill: alpha(ink, 0.8))
+      rect(max(0, min(width * min(aqi, 300) / 300 - 1.5, width - 3)), 0, 3, 12, fill: alert)
+    }
+  }
+
+  component AqPol(label, v, lim) {
+    Row {
+      fill: width
+      align: center
+      gap: 8
+      Text { text: label; font: mono; style: small; color: faint; width: 44; maxLines: 1 }
+      Text { text: "${round(v)}"; font: bodyB; fontSize: 13; color: v > lim ? alert : ink; width: 52; maxLines: 1 }
+      Text { text: "/ ${lim}"; font: mono; style: small; color: faint; weight: 1; maxLines: 1 }
+      if v > lim {
+        Text { text: T.aqAbove; font: mono; style: small; color: alert; maxLines: 1 }
+      }
+    }
+  }
+
+  component SysMini(label, pct, sub) {
+    Column {
+      weight: 1
+      gap: 2
+      align: center
+      padding: [8, 6]
+      border: 1
+      borderColor: ink
+      radius: 10
+      Text { text: "${round(pct ?? 0)}%"; font: bodyB; fontSize: 17; color: ink; maxLines: 1 }
+      Text { text: label; font: mono; style: small; color: faint; maxLines: 1 }
+      Text { text: sub; font: mono; style: small; color: faint; maxLines: 1 }
+    }
+  }
+
+component Heading(title) {
     Text { text: upper(title); font: bodyB; fontSize: 13; letterSpacing: 2; color: ink }
   }
 
@@ -145,6 +365,248 @@ panel "Subnet Info Deck" {
     }
   }
 
+  component Dial(fr, label, live) {
+    Box {
+      size: 112
+      align: center
+      Ring { size: 112; thickness: 8; value: fr; color: live ? accent : muted; animate value: tween(900ms, "linear") }
+      Text { text: label; style: title; align: center }
+    }
+  }
+
+  component Preset(v, label) {
+    Button {
+      text: label
+      color: lengthSec == v ? #ff0000 : muted
+      onTap: { lengthSec = v; endsAt = 0; pausedLeft = 0; beepAt = 0; buzzAt = 0; flashAt = 0; markAt = 0; lastMsg = "${label} set" }
+    }
+  }
+
+  component UnitBtn(isSec, label) {
+    Button {
+      text: label
+      color: unitSec == isSec ? #ff0000 : muted
+      onTap: { unitSec = isSec; haptic("light") }
+    }
+  }
+
+  component TmToggle(which, lit, label) {
+    Text {
+      spans: [lit ? "● " : "○ ", label]
+      style: small
+      color: lit ? #ff0000 : muted
+      padding: [8, 4]
+      radius: 3 * corners
+      background: lit ? alpha(#ff0000, 0.15) : alpha(muted, 0.15)
+      onTap: {
+        haptic("light")
+        if which == "beep" { beepOn = !beepOn }
+        if which == "buzz" { buzzOn = !buzzOn }
+        if which == "alert" { alertOn = !alertOn }
+        if which == "warn" { warnOn = !warnOn }
+        if which == "repeat" { repeatOn = !repeatOn }
+        if which == "flash" {
+          flashOn = !flashOn
+          if !flashOn { torch(false); torchOffAt = 0; flashAt = 0 } else if endsAt > now && flashEvery > 0 { flashAt = now + flashEvery }
+        }
+      }
+    }
+  }
+
+  component EveryBtn(which, v, label) {
+    Button {
+      text: label
+      color: (which == "beep" ? beepEvery : which == "buzz" ? buzzEvery : flashEvery) == v ? #ff0000 : muted
+      onTap: {
+        haptic("light")
+        if which == "beep" { beepEvery = v; beepAt = v > 0 && endsAt > now ? now + v : 0 }
+        if which == "buzz" { buzzEvery = v; buzzAt = v > 0 && endsAt > now ? now + v : 0 }
+        if which == "flash" { flashEvery = v; flashAt = v > 0 && flashOn && endsAt > now ? now + v : 0 }
+      }
+    }
+  }
+
+  component EveryUnit(which, isSec, label) {
+    Button {
+      text: label
+      color: (which == "beep" ? beepUnitSec : which == "buzz" ? buzzUnitSec : flashUnitSec) == isSec ? #ff0000 : muted
+      onTap: {
+        if which == "beep" { beepUnitSec = isSec }
+        if which == "buzz" { buzzUnitSec = isSec }
+        if which == "flash" { flashUnitSec = isSec }
+      }
+    }
+  }
+
+  component EveryEditor(which, unit, cur) {
+    Column {
+      gap: 6
+      Row {
+        gap: 6
+        EveryUnit { which: which; isSec: false; label: "min" }
+        EveryUnit { which: which; isSec: true; label: "sec" }
+        Text { text: cur > 0 ? "every ${fmtDuration(cur)}" : "off"; style: small; color: muted }
+      }
+      Flow {
+        gap: 6
+        EveryBtn { which: which; v: 0; label: "off" }
+        for p in unit ? [5, 10, 15, 20, 30, 45, 60, 90, 120] : [60, 300, 600, 900, 1800, 3600] {
+          EveryBtn { which: which; v: p; label: unit ? "${p}s" : "${floor(p / 60)}m" }
+        }
+      }
+      Input {
+        placeholder: unit ? "custom seconds" : "custom minutes"
+        clear: true
+        onSubmit: {
+          let raw = clamp(int(value), 0, unit ? 3600 : 120)
+          let vv = raw * (unit ? 1 : 60)
+          if which == "beep" { beepEvery = vv; beepAt = vv > 0 && endsAt > now ? now + vv : 0 }
+          if which == "buzz" { buzzEvery = vv; buzzAt = vv > 0 && endsAt > now ? now + vv : 0 }
+          if which == "flash" { flashEvery = vv; flashAt = vv > 0 && flashOn && endsAt > now ? now + vv : 0 }
+        }
+      }
+    }
+  }
+
+  component Channel(which, title, unit, cur, lit) {
+    Column {
+      gap: 8
+      Row {
+        gap: 8
+        Text { text: title; style: label; color: muted; weight: 1 }
+        TmToggle { which: which; lit: lit; label: which }
+        Button {
+          text: "test"
+          color: muted
+          onTap: {
+            if which == "beep" { sound(beepUrl) }
+            if which == "buzz" { haptic("strong") }
+            if which == "flash" { torch(true); torchOffAt = now + 1 }
+          }
+        }
+      }
+      if which != "flash" || flashOn {
+        EveryEditor { which: which; unit: unit; cur: cur }
+      }
+    }
+  }
+
+  component ControlBtns() {
+    Row {
+      gap: 6
+      Button {
+        text: btnLabel
+        onTap: {
+          if running {
+            pausedLeft = left
+            endsAt = 0
+            beepAt = 0
+            buzzAt = 0
+            flashAt = 0
+            markAt = 0
+          } else if pausedLeft > 0 {
+            let r = pausedLeft
+            let el = max(lengthSec - r, 0)
+            endsAt = now + r
+            pausedLeft = 0
+            beepAt = beepEvery > 0 ? now + beepEvery : 0
+            buzzAt = buzzEvery > 0 ? now + buzzEvery : 0
+            flashAt = flashOn && flashEvery > 0 ? now + flashEvery : 0
+            let m5 = now + (300 - el % 300)
+            let w1 = warnOn && r > 60 ? now + r - 60 : 0
+            let nxt = w1 > now && w1 < m5 ? w1 : m5
+            markAt = nxt < now + r ? nxt : 0
+          } else {
+            endsAt = now + lengthSec
+            beepAt = beepEvery > 0 ? now + beepEvery : 0
+            buzzAt = buzzEvery > 0 ? now + buzzEvery : 0
+            flashAt = flashOn && flashEvery > 0 ? now + flashEvery : 0
+            let m5 = now + 300
+            let w1 = warnOn && lengthSec > 60 ? now + lengthSec - 60 : 0
+            let nxt = w1 > now && w1 < m5 ? w1 : m5
+            markAt = nxt < now + lengthSec ? nxt : 0
+          }
+        }
+      }
+      Button {
+        text: repeatOn ? "repeat on" : "repeat"
+        color: repeatOn ? #ff0000 : muted
+        onTap: {
+          if repeatOn {
+            repeatOn = false
+          } else {
+            repeatOn = true
+            if !running {
+              endsAt = now + lengthSec
+              pausedLeft = 0
+              beepAt = beepEvery > 0 ? now + beepEvery : 0
+              buzzAt = buzzEvery > 0 ? now + buzzEvery : 0
+              flashAt = flashOn && flashEvery > 0 ? now + flashEvery : 0
+              let m5 = now + 300
+              let w1 = warnOn && lengthSec > 60 ? now + lengthSec - 60 : 0
+              let nxt = w1 > now && w1 < m5 ? w1 : m5
+              markAt = nxt < now + lengthSec ? nxt : 0
+            }
+          }
+        }
+      }
+      Button {
+        text: "reset"
+        color: muted
+        onTap: { endsAt = 0; pausedLeft = 0; beepAt = 0; buzzAt = 0; flashAt = 0; markAt = 0; torch(false); torchOffAt = 0; repeatOn = false; lastMsg = "ready · ${fmtDuration(lengthSec)}" }
+      }
+    }
+  }
+
+  component DurationControls() {
+    Column {
+      gap: 8
+      Text { text: "duration"; style: label; color: muted }
+      Row {
+        gap: 6
+        UnitBtn { isSec: false; label: "min" }
+        UnitBtn { isSec: true; label: "sec" }
+      }
+      Flow {
+        gap: 6
+        for p in unitSec ? [5, 10, 15, 20, 30, 45, 60, 90, 120] : [60, 300, 600, 900, 1500, 1800, 2700, 3600, 5400, 7200] {
+          Preset { v: p; label: unitSec ? "${p}s" : "${floor(p / 60)}m" }
+        }
+      }
+      Input {
+        placeholder: unitSec ? "custom seconds, e.g. 45" : "custom minutes, e.g. 90"
+        clear: true
+        onSubmit: {
+          if unitSec {
+            let s = clamp(int(value), 1, 3600)
+            if s > 0 { lengthSec = s; endsAt = 0; pausedLeft = 0; beepAt = 0; buzzAt = 0; flashAt = 0; markAt = 0; lastMsg = "${s}s set" }
+          } else {
+            let mm = clamp(int(value), 1, 480)
+            if mm > 0 { lengthSec = mm * 60; endsAt = 0; pausedLeft = 0; beepAt = 0; buzzAt = 0; flashAt = 0; markAt = 0; lastMsg = "${mm} min set" }
+          }
+        }
+      }
+      Row {
+        gap: 6
+        Button { text: unitSec ? "-1s" : "-1m"; color: muted; onTap: { if !active { lengthSec = clamp(lengthSec - (unitSec ? 1 : 60), unitSec ? 1 : 60, unitSec ? 3600 : 28800); lastMsg = "" } } }
+        Button { text: unitSec ? "+1s" : "+1m"; color: muted; onTap: { if !active { lengthSec = clamp(lengthSec + (unitSec ? 1 : 60), unitSec ? 1 : 60, unitSec ? 3600 : 28800); lastMsg = "" } } }
+      }
+    }
+  }
+
+  component AlertControls() {
+    Column {
+      gap: 8
+      Text { text: "notifications and repeat"; style: label; color: muted }
+      Flow {
+        gap: 6
+        TmToggle { which: "alert"; lit: alertOn; label: "notify 5m+" }
+        TmToggle { which: "warn"; lit: warnOn; label: "warn at 1m left" }
+        TmToggle { which: "repeat"; lit: repeatOn; label: "repeat" }
+      }
+    }
+  }
+
   Column {
     fill: true
     gap: 10
@@ -159,64 +621,212 @@ panel "Subnet Info Deck" {
       Text { text: "omalauncher"; font: mono; style: small; color: faint }
     }
 
-    // The full date, with its details.
     if ckDate {
       Column {
         fill: width
         gap: 4
-        padding: [8, 12]
+        padding: [10, 8]
         border: 1
         borderColor: ink
         radius: 10
-        Heading { title: T.date }
         Text { text: fmtTime(now, T.dateFull, null, T.loc); font: headline; fontWeight: 900; fontSize: 21; color: ink; align: center; fill: width; maxLines: 1 }
         if ckZod {
           Text { text: "${get(["♈", "♉", "♊", "♋", "♌", "♍", "♎", "♏", "♐", "♑", "♒", "♓"], zodI, "")}  ${T.zodiac}: ${get(T.zod, zodI, "")}"; font: bodyB; fontSize: 14; color: ink; align: center; fill: width; maxLines: 1 }
         }
         if ckCnt {
-          Text { text: "${T.week} ${fmtTime(now, "ww", null, T.loc)} · ${T.doy} ${ckDoy} · ${T.left} ${ckLeft}"; font: mono; style: small; color: faint; align: center; fill: width; maxLines: 1 }
+          Row {
+            fill: width
+            gap: 6
+            Column {
+              weight: 1
+              gap: 2
+              align: center
+              padding: [8, 6]
+              border: 1
+              borderColor: ink
+              radius: 10
+              Text { text: fmtTime(now, "ww", null, T.loc); font: bodyB; fontSize: 15; color: ink; maxLines: 1 }
+              Text { text: T.week; font: mono; style: small; color: faint; maxLines: 1 }
+            }
+            Column {
+              weight: 1
+              gap: 2
+              align: center
+              padding: [8, 6]
+              border: 1
+              borderColor: ink
+              radius: 10
+              Text { text: "${ckDoy}"; font: bodyB; fontSize: 15; color: ink; maxLines: 1 }
+              Text { text: T.doy; font: mono; style: small; color: faint; maxLines: 1 }
+            }
+            Column {
+              weight: 1
+              gap: 2
+              align: center
+              padding: [8, 6]
+              border: 1
+              borderColor: ink
+              radius: 10
+              Text { text: "${ckLeft}"; font: bodyB; fontSize: 15; color: ink; maxLines: 1 }
+              Text { text: T.left; font: mono; style: small; color: faint; maxLines: 1 }
+            }
+          }
         }
       }
     }
 
-    // Clock and date
+    // Clock, cities, date and sky, all in one big time box.
     Column {
       fill: width
-      gap: 2
-      padding: [8, 12]
+      gap: 8
+      padding: [12, 10]
       border: 1
       borderColor: ink
       radius: 10
       Row {
         fill: width
         align: center
-        Heading { title: T.clock }
         Spacer { weight: 1 }
         Text { text: "⚙"; font: mono; fontSize: 13; color: faint; border: 1; borderColor: ink; radius: 10; padding: [7, 2]; maxLines: 1; onTap: ckSet = true }
-      }
-      Row {
-        fill: width
-        align: bottom
-        gap: 8
-        Text { text: fmtTime(now, ck24 ? "HH:mm" : "h:mm a", null, T.loc); font: headline; fontSize: 48; fontWeight: 900; color: ink }
-        if ckSec { Text { text: fmtTime(now, "ss"); font: mono; fontSize: 18; color: faint; padding: [0, 0, 8, 0]; weight: 1 } }
-        Text { text: fmtTime(now, "EEE d MMM"); font: mono; style: small; color: ink; align: end; padding: [0, 0, 8, 0] }
-      }
-      // The clock in every city of Subnet Home, each with its language's weekday.
-      for z in (ckCities ? [{city: "New York", lang: "English", zone: "America/New_York", loc: "en-US"}, {city: "Paris", lang: "Français", zone: "Europe/Paris", loc: "fr-FR"}, {city: "Seoul", lang: "한국어", zone: "Asia/Seoul", loc: "ko-KR"}, {city: "Tokyo", lang: "日本語", zone: "Asia/Tokyo", loc: "ja-JP"}] : []) {
-        Row {
-          fill: width
-          gap: 8
-          Text { text: "${z.city} · ${z.lang}"; font: mono; style: small; color: ink; weight: 1; maxLines: 1 }
-          Text { text: fmtTime(now, "EEE HH:mm", z.zone, z.loc); font: bodyB; fontSize: 13; color: faint; maxLines: 1 }
+        Popup {
+          visible: tmPop
+          onDismiss: tmPop = false
+          Column {
+            fill: width
+            gap: 10
+            padding: [14, 12]
+            border: 1
+            borderColor: ink
+            radius: 10
+            background: paper
+              Column {
+                gap: 6
+                Row {
+                  gap: 12
+                  align: center
+                  Dial { fr: frac; label: clockText; live: running }
+                  Column {
+                    gap: 6
+                    weight: 1
+                    justify: center
+                    Row {
+                      gap: 8
+                      Text { text: timerName; style: label; color: muted }
+                      Text { text: status; style: small; color: running ? foreground : muted; weight: 1; align: end }
+                    }
+                    Progress { value: elapsed; max: lengthSec; color: running ? accent : muted; animate value: tween(900ms, "linear") }
+                    Row {
+                      gap: 6
+                      ControlBtns { }
+                      Spacer { weight: 1 }
+                      Button { text: "⛶ settings"; onTap: tmSet = true }
+                    }
+                    Flow {
+                      gap: 6
+                      for p in unitSec ? [10, 20, 30, 45, 60, 90] : [60, 300, 600, 900, 1800, 3600] {
+                        Preset { v: p; label: unitSec ? "${p}s" : "${floor(p / 60)}m" }
+                      }
+                    }
+                  }
+                }
+                Row {
+                  gap: 6
+                  TmToggle { which: "beep"; lit: beepOn; label: "beep" }
+                  TmToggle { which: "buzz"; lit: buzzOn; label: "buzz" }
+                  TmToggle { which: "flash"; lit: flashOn; label: "flash" }
+                  TmToggle { which: "alert"; lit: alertOn; label: "notify" }
+                  TmToggle { which: "repeat"; lit: repeatOn; label: "repeat" }
+                  Spacer { weight: 1 }
+                  Text { text: summary; style: small; color: muted }
+                }
+              }
+          }
+        }
+        Popup {
+          visible: tmSet
+          onDismiss: tmSet = false
+          Column {
+            fill: width
+            gap: 12
+            padding: 16
+            scroll: true
+            border: 1
+            borderColor: ink
+            radius: 10
+            background: paper
+                  Text { text: clockText; style: huge; align: center }
+                  Text { text: status; style: body; color: muted; align: center }
+                  Text { text: nextText; style: small; color: muted; align: center }
+                  Progress { value: elapsed; max: lengthSec; color: running ? accent : muted }
+                  Row {
+                    gap: 6
+                    justify: center
+                    ControlBtns { }
+                  }
+                  Text { text: "completed ${doneCount} · ${fmtDuration(totalDoneSec)} focused · ${flashCount} flashes — time flies"; style: small; color: muted; align: center }
+                  Column {
+                    gap: 8
+                    Text { text: "name"; style: label; color: muted }
+                    Input {
+                      placeholder: "timer name, e.g. focus"
+                      clear: true
+                      onSubmit: { let n = trim(value); if len(n) > 0 { timerName = n } }
+                    }
+                  }
+                  DurationControls { }
+                  Channel { which: "beep"; title: "beep"; unit: beepUnitSec; cur: beepEvery; lit: beepOn }
+                  Channel { which: "buzz"; title: "vibration"; unit: buzzUnitSec; cur: buzzEvery; lit: buzzOn }
+                  Channel { which: "flash"; title: "flashlight"; unit: flashUnitSec; cur: flashEvery; lit: flashOn }
+                  AlertControls { }
+                  Row {
+                    gap: 6
+                    Text { text: "nothing yet?"; style: small; color: muted }
+                    Button { text: "sound settings"; color: muted; onTap: settings("sound") }
+                    Button { text: "volume"; color: muted; onTap: settings("volume") }
+                  }
+                  Text {
+                    text: "Each alert has its own interval, in minutes or seconds: pick a preset or type one (off turns it off). The flashlight turns the torch on for a second at each interval, and once at the end. A beep from a timer trigger only sounds while this screen is open; vibration follows Android's touch feedback setting; the flashlight and notifications reach you with the screen off."
+                    style: small
+                    color: muted
+                    maxLines: 10
+                  }
+                  Button { text: "close"; onTap: tmSet = false }
+          }
         }
       }
-      Row {
+      // Local time as the title box, the alarm on its right, the sky at its bottom.
+      Column {
         fill: width
-        gap: 8
-        Text { text: T.alarm; font: mono; color: faint; width: 52 }
-        Text { text: al.set ? fmtTime(al.time, "EEE HH:mm") : T.none; font: mono; color: al.set ? foreground : muted; weight: 1 }
-      }
+        gap: 6
+        padding: [10, 8]
+        border: 1
+        borderColor: ink
+        radius: 10
+        Row {
+          fill: width
+          align: bottom
+          gap: 8
+          Column {
+            weight: 1
+            gap: 0
+            Row {
+              align: bottom
+              gap: 6
+              Text { text: fmtTime(now, ck24 ? "HH:mm" : "h:mm a", null, T.loc); font: headline; fontSize: 48; fontWeight: 900; color: ink; onTap: tmPop = true }
+              if ckSec { Text { text: fmtTime(now, "ss"); font: mono; fontSize: 18; color: faint } }
+            }
+            Text { text: fmtTime(now, "EEE d MMM", null, T.loc); font: mono; style: small; color: faint }
+          }
+          if endsAt > 0 || pausedLeft > 0 {
+            Text { text: "⏱ ${clockText}"; font: bodyB; fontSize: 16; color: alert; maxLines: 1 }
+          }
+          Column {
+            gap: 2
+            align: end
+            Text { text: T.alarm; font: mono; style: small; color: faint }
+            Text { text: al.set ? fmtTime(al.time, "EEE HH:mm", null, T.loc) : T.none; font: bodyB; fontSize: 13; color: al.set ? foreground : muted }
+          }
+        }
       if ckSky {
         Box {
           fill: width
@@ -261,7 +871,30 @@ panel "Subnet Info Deck" {
           }
         }
       }
+      }
+      if ckCities {
+        Row {
+          fill: width
+          gap: 6
+          for z in [{city: "New York", lang: "English", zone: "America/New_York", loc: "en-US"}, {city: "Paris", lang: "Français", zone: "Europe/Paris", loc: "fr-FR"}, {city: "Seoul", lang: "한국어", zone: "Asia/Seoul", loc: "ko-KR"}, {city: "Tokyo", lang: "日本語", zone: "Asia/Tokyo", loc: "ja-JP"}] {
+            Column {
+              weight: 1
+              gap: 2
+              align: center
+              padding: [8, 6]
+              border: 1
+              borderColor: ink
+              radius: 10
+              Text { text: z.city; font: mono; fontSize: 11; color: faint; maxLines: 1 }
+              Text { text: fmtTime(now, "EEE HH:mm", z.zone, z.loc); font: bodyB; fontSize: 13; color: ink; maxLines: 1 }
+              Text { text: z.lang; font: mono; fontSize: 9; color: faint; maxLines: 1 }
+            }
+          }
+        }
+      }
+
     }
+
       Popup {
         visible: ckSet
         onDismiss: ckSet = false
@@ -311,35 +944,69 @@ panel "Subnet Info Deck" {
         Text { text: "Tokyo"; font: mono; fontSize: 10; color: wCity == "tokyo" ? paper : ink; background: wCity == "tokyo" ? ink : transparent; border: 1; borderColor: ink; radius: 10; padding: [8, 3]; maxLines: 1; onTap: wCity = "tokyo" }
       }
       if wcur != null {
-        Row {
+        Column {
           fill: width
-          align: center
-          gap: 10
-          Text { text: "${round(wcur.temperature_2m)}°"; font: headline; fontSize: 30; fontWeight: 900; color: ink }
-          Column {
-            gap: 0
-            Text { text: get(T.wmo, str(wcur.weather_code), "····"); font: mono; color: ink; maxLines: 1 }
-            Text { text: "${T.feels} ${round(wcur.apparent_temperature)}° · ${T.wind} ${round(wcur.wind_speed_10m)} km/h · ${round(wcur.relative_humidity_2m)}%"; font: mono; style: small; color: faint; maxLines: 1 }
-          }
-        }
-        for i in take(wHIdx, 8) {
+          gap: 6
+          padding: [10, 8]
+          border: 1
+          borderColor: ink
+          radius: 10
           Row {
             fill: width
+            align: bottom
             gap: 8
-            Text { text: sub(wHT[i], 11, 16); font: mono; style: small; color: faint; width: 38 }
-            Text { text: "${round(wx.hourly.temperature_2m[i])}°"; font: mono; style: small; color: ink; width: 30; align: end }
-            Text { text: get(T.wmo, str(wx.hourly.weather_code[i]), "····"); font: mono; style: small; color: faint; weight: 1; maxLines: 1 }
-            if (wx.hourly.precipitation_probability[i] ?? 0) >= 20 { Text { text: "${round(wx.hourly.precipitation_probability[i])}%"; font: mono; style: small; color: faint } }
+            Column {
+              weight: 1
+              gap: 2
+              Text { text: "${round(wcur.temperature_2m)}°"; font: headline; fontSize: 44; fontWeight: 900; color: ink; maxLines: 1 }
+              Text { text: get(T.wmo, str(wcur.weather_code), "····"); font: headline; fontSize: 16; fontWeight: 900; color: ink; maxLines: 1 }
+            }
+            Column {
+              gap: 2
+              align: end
+              Text { text: wPlaceN; font: mono; style: small; color: faint; maxLines: 1 }
+              Text { text: "${T.feels} ${round(wcur.apparent_temperature)}°"; font: mono; style: small; color: ink; maxLines: 1 }
+              Text { text: "${T.wind} ${round(wcur.wind_speed_10m)} km/h"; font: mono; style: small; color: ink; maxLines: 1 }
+              Text { text: "${round(wcur.relative_humidity_2m)}%"; font: mono; style: small; color: ink; maxLines: 1 }
+            }
+          }
+        }
+        Row {
+          fill: width
+          gap: 6
+          for i in take(wHIdx, 8) {
+            Column {
+              weight: 1
+              gap: 2
+              align: center
+              padding: [8, 6]
+              border: 1
+              borderColor: ink
+              radius: 10
+              Text { text: sub(wHT[i], 11, 16); font: mono; style: small; color: faint; maxLines: 1 }
+              Text { text: "${round(wx.hourly.temperature_2m[i])}°"; font: bodyB; fontSize: 14; color: ink; maxLines: 1 }
+              Text { text: get(T.wmo, str(wx.hourly.weather_code[i]), "····"); font: mono; style: small; color: faint; maxLines: 1 }
+              if (wx.hourly.precipitation_probability[i] ?? 0) >= 20 {
+                Text { text: "${round(wx.hourly.precipitation_probability[i])}%"; font: mono; style: small; color: ink; maxLines: 1 }
+              }
+            }
           }
         }
         for i in range(5) {
           Row {
             fill: width
+            align: center
             gap: 8
-            Text { text: i == 0 ? T.today : lower(fmtTime(now + 86400 * i, "EEE")); font: mono; style: small; color: i == 0 ? ink : faint; width: 46; maxLines: 1 }
-            Text { text: "${round(wx.daily.temperature_2m_max[i])}°/${round(wx.daily.temperature_2m_min[i])}°"; font: mono; style: small; color: ink; width: 56; align: end }
-            Text { text: get(T.wmo, str(wx.daily.weather_code[i]), "····"); font: mono; style: small; color: faint; weight: 1; maxLines: 1 }
-            if (wx.daily.precipitation_probability_max[i] ?? 0) >= 20 { Text { text: "${round(wx.daily.precipitation_probability_max[i])}%"; font: mono; style: small; color: faint } }
+            padding: [8, 6]
+            border: 1
+            borderColor: ink
+            radius: 10
+            Text { text: i == 0 ? T.today : lower(fmtTime(now + 86400 * i, "EEE", null, T.loc)); font: mono; style: small; color: ink; width: 52; maxLines: 1 }
+            Text { text: get(T.wmo, str(wx.daily.weather_code[i]), "····"); font: mono; style: small; color: ink; weight: 1; maxLines: 1 }
+            Text { text: "${round(wx.daily.temperature_2m_max[i])}°/${round(wx.daily.temperature_2m_min[i])}°"; font: mono; style: small; color: faint; width: 64; align: end; maxLines: 1 }
+            if (wx.daily.precipitation_probability_max[i] ?? 0) >= 20 {
+              Text { text: "${round(wx.daily.precipitation_probability_max[i])}%"; font: mono; style: small; color: ink; width: 36; align: end; maxLines: 1 }
+            }
           }
         }
       } else {
@@ -347,7 +1014,7 @@ panel "Subnet Info Deck" {
       }
     }
 
-    // Phone controls
+    // The air where the weather is: the same figures as the air widget, in ink only.
     Column {
       fill: width
       gap: 8
@@ -355,61 +1022,102 @@ panel "Subnet Info Deck" {
       border: 1
       borderColor: ink
       radius: 10
-      Heading { title: T.controls }
-      Row {
-        fill: width
-        gap: 0
-        Toggle { name: T.torch; on: m.torch == true; sub: m.torch == null ? T.none : (m.torch ? T.on : T.off); act: "torch" }
-        Toggle { name: T.dnd; on: m.dnd == true; sub: m.dndAllows == "all" ? T.off : m.dndAllows; act: "dnd" }
-        Toggle { name: T.sound; on: !v.muted; sub: v.muted ? T.muted : "${v.level}%"; act: "sound" }
-      }
-      Row {
-        fill: width
-        align: center
-        gap: 4
-        Text { text: T.vol; font: mono; color: faint; width: 44 }
-        Text { text: "["; font: mono; color: ink }
-        Slider { value: v.muted ? 0 : v.level; step: 100 / (v.steps ?? 15); live: true; color: ink; track: alpha(faint, 0.25); weight: 1; onChange: volume(value) }
-        Text { text: "]"; font: mono; color: ink }
-        Text { text: v.muted ? T.off : "${v.level}%"; font: mono; color: ink; width: 44; align: end; onTap: volume("toggle") }
-      }
-      // Screen brightness can be read but not set by a launcher: a tap opens Android's display panel.
-      Meter { label: T.light; pct: m.brightness; tint: ink }
-      Row {
-        fill: width
-        gap: 8
-        onTap: settings("display")
-        Text { text: m.autoBrightness ? T.automatic : T.manual; font: mono; style: small; color: faint; weight: 1 }
-        Text { text: "${T.display} ›"; font: mono; style: small; color: ink }
+      Heading { title: T.aqTitle }
+      if aqCur != null {
+        Column {
+          fill: width
+          gap: 6
+          padding: [10, 8]
+          border: 1
+          borderColor: ink
+          radius: 10
+          Row {
+            fill: width
+            align: bottom
+            gap: 8
+            Text { text: "${aqAqi}"; font: headline; fontSize: 44; fontWeight: 900; color: ink; maxLines: 1 }
+            Column {
+              weight: 1
+              gap: 2
+              Text { text: aqCat; font: headline; fontSize: 16; fontWeight: 900; color: ink; maxLines: 1 }
+              Text { text: "US AQI · EU ${aqEu}"; font: mono; style: small; color: faint; maxLines: 1 }
+              Text { text: len(aqOver) > 0 ? "${aqOver[0].label} ${round(aqOver[0].v)} ${T.aqAbove}" : T.aqAll; font: mono; style: small; color: len(aqOver) > 0 ? alert : faint; maxLines: 1 }
+            }
+          }
+          AqScale { aqi: aqAqi }
+          Text { text: T.aqPol; font: mono; style: small; color: faint }
+          for pp in aqPols {
+            AqPol { label: pp.label; v: pp.v; lim: pp.lim }
+          }
+        }
+      } else {
+        Text { text: aq == null ? "…" : T.aqOff; font: mono; style: small; color: faint }
       }
     }
-
-    // This Linux system
+    // This Linux system, live: the sysmon figures in deck boxes.
     Column {
       fill: width
-      gap: 6
+      gap: 8
       padding: [8, 12]
       border: 1
       borderColor: ink
       radius: 10
-      Heading { title: T.system }
       Row {
         fill: width
-        gap: 8
-        Text { text: T.kernel; font: mono; color: faint; width: 52 }
-        Text { text: kernel; font: mono; weight: 1 }
-        Text { text: "${T.load} ${load}"; font: mono; style: small; color: faint }
+        align: center
+        Heading { title: T.system }
+        Spacer { weight: 1 }
+        if sys != null {
+          Text { text: "▲ ${fmtDuration(sys.up)}"; font: mono; style: small; color: faint; maxLines: 1 }
+        }
       }
-      Row {
-        fill: width
-        gap: 8
-        Text { text: T.up; font: mono; color: faint; width: 52 }
-        Text { text: up; font: mono; color: ink; maxLines: 1 }
+      if sys != null {
+        Column {
+          fill: width
+          gap: 6
+          padding: [10, 8]
+          border: 1
+          borderColor: ink
+          radius: 10
+          Row {
+            fill: width
+            gap: 6
+            SysMini { label: T.sysCpu; pct: sys.cpu; sub: "${sys.cores} × ${round(sys.mhz)} MHz" }
+            SysMini { label: T.mem; pct: sysMemPct; sub: "${fmtBytes(sys.memU)} / ${fmtBytes(sys.memT)}" }
+            SysMini { label: T.disk; pct: sysDiskPct; sub: "${fmtBytes(sys.dT - sys.dU)} ${T.sysFree}" }
+          }
+          Sparkline { values: sysCpuHist; color: ink; area: true; thickness: 2; fill: width; height: 36 }
+          if sys.swT > 0 {
+            Meter { label: T.sysSwap; pct: sysSwPct; tint: ink }
+          }
+          if bat != null {
+            Meter { label: T.sysBat; pct: bat.level; tint: ink }
+            Text { text: "${bat.temp ?? 0}°C · ${fixed(abs(pw.watts ?? 0), 1)} W"; font: mono; style: small; color: faint; maxLines: 1 }
+          }
+          Row {
+            fill: width
+            align: center
+            gap: 8
+            Text { text: "↓ ${fmtBytes(sysDown)}/s"; font: mono; style: small; color: ink; weight: 1; maxLines: 1 }
+            Text { text: "↑ ${fmtBytes(sysUpl)}/s"; font: mono; style: small; color: ink; weight: 1; maxLines: 1 }
+            Text { text: "${sys.procs} ${T.sysProcs}"; font: mono; style: small; color: faint; maxLines: 1 }
+          }
+          Row {
+            fill: width
+            align: center
+            gap: 8
+            if sys.vpn {
+              Text { text: "Happ VPN"; font: bodyB; fontSize: 11; color: paper; background: ink; border: 1; borderColor: ink; radius: 10; padding: [10, 4]; maxLines: 1; onTap: url("happ://disconnect_without_ui") }
+            } else {
+              Text { text: "Happ VPN"; font: bodyB; fontSize: 11; color: ink; border: 1; borderColor: ink; radius: 10; padding: [10, 4]; maxLines: 1; onTap: url("happ://connect_without_ui") }
+            }
+            Text { text: sysPingText; font: mono; style: small; color: faint; weight: 1; maxLines: 1 }
+          }
+        }
+      } else {
+        Text { text: "…"; font: mono; style: small; color: faint }
       }
-      Meter { label: T.mem; pct: memPct; tint: memPct != null && memPct > 85 ? alert : ink }
-      Meter { label: T.disk; pct: diskPct; tint: diskPct != null && diskPct > 85 ? alert : ink }
     }
-
     Row {
       fill: width
       Text { text: "◉ ${T.shell}"; font: mono; style: small; color: ink; weight: 1 }

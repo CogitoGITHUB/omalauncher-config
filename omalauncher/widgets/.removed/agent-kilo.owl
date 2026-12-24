@@ -1,0 +1,10 @@
+widget "kilo" {
+  size: 6x6
+  minSize: 3x4
+  padding: 0
+
+  meta { owl: 2; description: "Kilo in a terminal on the home screen" }
+
+  // Tap to type; tap outside or press Back to let go. When Kilo exits, the shell stays.
+  Terminal { command: 'cd ~ && kilo; exec bash' }
+}

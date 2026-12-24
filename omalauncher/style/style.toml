@@ -3,8 +3,8 @@
 # Changes show on the phone within a second; errors.txt says what was ignored.
 
 version = 1
-theme = "monochrome-dark"
-background = "black.jpg"
+theme = "monochrome-light"
+background = "2-snow.jpg"
 font = "Adwaita Mono"
 
 [home]

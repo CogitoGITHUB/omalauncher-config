@@ -1,2 +1,0 @@
-sha256 8dfa1bb77ee6724aabcf5766b965c53a80a4b666074df1fbfc432419cb5c1258
-result ok

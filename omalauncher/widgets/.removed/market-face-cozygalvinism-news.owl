@@ -2,7 +2,7 @@ face "news" {
   // Google News, left of home: a feed made from what you follow, plus Google's sections.
   // Scroll, tap a story to read it, pull down or tap refresh to fetch again.
   page: 0
-  meta { owl: 24; description: "Google News: your own feed from followed topics, sources and searches, plus top stories and sections"; version: "2.0"; license: "MIT"; category: "news" }
+  meta { owl: 24; description: "Google News: your own feed from followed topics, sources and searches, plus top stories and sections"; version: "2.0.1"; license: "MIT"; category: "news" }
 
   // No Linux needed: the feeds are fetched by Android and read with matchAll.
   requires { pacman: [] }
@@ -120,7 +120,7 @@ face "news" {
   })
   // Your feeds: one copy of each story, newest first. Google's sections keep Google's order.
   let stories = mine ? values(groupBy(parsed, s => lower(s.title))).map(g => g[0]).sortBy(s => -s.t).take(200) : parsed
-  let wide = (tileWidth ?? 0) > (tileHeight ?? 1)
+  let across = (tileWidth ?? 0) >= 1100 ? 3 : (tileWidth ?? 0) >= 600 ? 2 : 1
 
   background: linear(0, 0, 0, 1, [alpha(background, 0.9), alpha(background, 0.6), alpha(background, 0.85)])
   padding: 0
@@ -269,7 +269,7 @@ face "news" {
       }
     }
 
-    // The stories, in rows of one (two when the screen is wide), with a button that glides back to the top.
+    // The stories, in rows of one (two or three when the screen is wide), with a button that glides back to the top.
     Box {
       weight: 1
       fill: width
@@ -280,14 +280,14 @@ face "news" {
         gap: 8
         fill: true
         onPull: refresh()
-        for row in chunk(stories, wide ? 2 : 1) {
+        for row in chunk(stories, across) {
           Row {
             gap: 8
             align: top
             for s in row {
               Card { s: s }
             }
-            if len(row) < (wide ? 2 : 1) { Spacer { weight: 1 } }
+            for s in range(across - len(row)) { Spacer { weight: 1 } }
           }
         }
         Spacer { height: screenInset + 64 }

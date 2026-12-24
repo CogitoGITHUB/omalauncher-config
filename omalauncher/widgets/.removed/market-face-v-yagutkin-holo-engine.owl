@@ -32,7 +32,7 @@ face "Holo Engine" {
   meta {
     owl: 29
     description: "Modular fullscreen sci-fi holographic face with 8 interactive modes (Clock, Phantom, Singularity, Swarm, Terra, Reactor, Orbital, Cube), 10 themes & 3D gyroscope."
-    version: "1.3.1"
+    version: "1.3.2"
     license: "MIT"
     category: "time"
   }
@@ -3106,7 +3106,7 @@ face "Holo Engine" {
       let hudA = 0.28 * pBase * masterAlpha
       line(mPad, topPad + 4, mPad + 14, topPad + 4, stroke: alpha(primary, hudA), width: 1.2)
       line(mPad, topPad + 4, mPad, topPad + 18, stroke: alpha(primary, hudA), width: 1.2)
-      text(isPhantom ? "HOLO // ${activePhantomMeta.tag}" : "HOLO ENGINE // ${liteMode ? "LITE" : "FULL"}", mPad + 8, topPad + 14, size: 9, font: mono, letterSpacing: 1.5, color: alpha(primary, hudA * 1.35))
+      text(isPhantom ? "HOLO // ${activePhantomMeta.tag}" : (W < 360 ? "HOLO // " : "HOLO ENGINE // ") + "${liteMode ? "LITE" : "FULL"}", mPad + 8, topPad + 14, size: 9, font: mono, letterSpacing: 1.5, color: alpha(primary, hudA * 1.35))
       text(bootT < 1.5 ? "BOOT ${int(clamp(bootT / 1.5, 0, 1) * 100)}%" : (isPhantom ? activePhantomMeta.sub : "${activePreset.short} · BAT ${batLvl}%"), mPad, H - botPad - 10, size: 9, font: mono, letterSpacing: 1.5, color: alpha(secondary, hudA * 1.45))
     }
 

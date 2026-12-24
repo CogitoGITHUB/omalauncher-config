@@ -1,0 +1,3 @@
+sha256 2e7bd84ee32c333e085a66f678f9e3f424fc2ebf87049ebf6d81b2b48ac7d0f2
+result ok
+preview-skipped 2e7bd84ee32c333e085a66f678f9e3f424fc2ebf87049ebf6d81b2b48ac7d0f2 Terminal tiles aren't previewed

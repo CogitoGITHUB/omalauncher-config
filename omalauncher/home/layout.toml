@@ -13,27 +13,24 @@ version = 1
 columns = 9
 
 [[page]]
+tiles = [
+  { widget = "market-kurai021-md-notes.owl", x = 0, y = 0, w = 4, h = 5 },
+  { widget = "market-gitlorcan-fullscan.owl", x = 5, y = 0, w = 4, h = 3 },
+  { widget = "market-cbarland-spreedy.owl", x = 5, y = 3, w = 4, h = 2 },
+  { widget = "market-yoshkin-code-lexicon.owl", x = 0, y = 5, w = 2, h = 2 },
+  { widget = "theme-auto.owl", x = 2, y = 5, w = 1, h = 1 },
+  { widget = "market-salmun-nister-sunswitch.owl", x = 3, y = 5, w = 1, h = 1 },
+]
+
+[[page]]
+face = "market-face-omm687-agent-workspace.owl"
+
+[[page]]
 face = "subnet-home.owl"
 
 [[page]]
 tiles = [
-  { widget = "market-cbarland-spreedy.owl", x = 0, y = 0, w = 9, h = 10 },
-]
-
-[[page]]
-tiles = [
-  { widget = "market-gitlorcan-fullscan.owl", x = 0, y = 0, w = 9, h = 5 },
-  { widget = "market-zukirugraphic-katakana.owl", x = 0, y = 5, w = 9, h = 2 },
-  { widget = "market-zukirugraphic-hiragana.owl", x = 0, y = 7, w = 9, h = 3 },
-  { widget = "market-mr-ples-script-launcher.owl", x = 6, y = 12, w = 3, h = 2 },
-  { widget = "market-yoshkin-code-lexicon.owl", x = 0, y = 14, w = 2, h = 2 },
-  { widget = "55-timer.owl", x = 3, y = 14, w = 6, h = 3 },
-  { widget = "theme-auto.owl", x = 0, y = 16, w = 1, h = 1 },
-]
-
-[[page]]
-tiles = [
-  { widget = "market-maximowvik-sysmon.owl", x = 0, y = 0, w = 9, h = 6 },
-  { widget = "market-simonschubert-year-progress.owl", x = 0, y = 8, w = 3, h = 3 },
-  { widget = "market-w-m-hill-kanji-of-the-day.owl", x = 0, y = 15, w = 4, h = 2 },
+  { widget = "market-w-m-hill-kanji-of-the-day.owl", x = 0, y = 0, w = 9, h = 3 },
+  { widget = "market-zukirugraphic-hiragana.owl", x = 0, y = 3, w = 9, h = 7 },
+  { widget = "market-zukirugraphic-katakana.owl", x = 0, y = 10, w = 9, h = 7 },
 ]

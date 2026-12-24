@@ -2,7 +2,7 @@ face "Subnet Home" {
   // The day's curious news, tech news and the week's best reads, set as an old newspaper: a New York
   // daily, a Paris daily, Seoul's 申報 (1872) or Tokyo's 東京日日新聞 (1872). The WORKTREES menu at the
   // foot picks the paper and its language (New York English, Paris French, Seoul Korean, Tokyo Japanese) and the news section.
-  meta { owl: 23; description: "Curious and tech set as an old newspaper: New York, Paris, Seoul or Tokyo, in English, French, Korean or Japanese"; version: "5.48"; license: "MIT"; category: "news" }
+  meta { owl: 23; description: "Curious and tech set as an old newspaper: New York, Paris, Seoul or Tokyo, in English, French, Korean or Japanese"; version: "5.50"; license: "MIT"; category: "news" }
   page: 0
   edge: true
 
@@ -229,6 +229,21 @@ face "Subnet Home" {
           dir: (.[0].dir // $home),
           sessions: (.[0:60]) }'
   """) every 2m json timeout 30s
+  source scEditor = cmd('echo ${EDITOR:-vi}') every 1h timeout 5s
+
+  source scRows = cmd("""
+    d=~/.config/omalauncher/scripts
+    [ -d "$d" ] || mkdir -p "$d"
+    t=$(mktemp)
+    for f in "$d"/*; do
+      [ -f "$f" ] && [ -x "$f" ] || continue
+      h=$(awk '/^#!/ { next } /^#/ { sub(/^#+ */, ""); if ($0 != "") { print; exit } }' "$f")
+      jq -nc --arg p "$f" --arg m "$(stat -c %Y "$f")" --arg h "$h" \
+        '{path: $p, name: ($p | split("/") | last | sub("\\.[^./]+$"; "")), mtime: ($m | tonumber), hint: $h}' >> "$t"
+    done
+    if [ -s "$t" ]; then jq -sc . "$t"; else echo '[]'; fi
+    rm -f "$t"
+  """) every 1h json timeout 20s
   // Jumping the page to an item: a city tap sets it to 0 (the head), a press resets it to -1.
   state top = -1
   // The last touch on the foot of the page, to tell a swipe up there from a plain scroll.
@@ -243,8 +258,15 @@ face "Subnet Home" {
   state cveF = "" persist
   // How many articles / games / CVE records the page exposes at once.
   state showN3 = 20 persist
+  state scSort = "name" persist
+  state scAdding = false
+  state scPending = ""
+  state scSubmitted = false
+  state scErr = ""
   state musSize = 140 persist
   state musSet = false
+  state musFold = false persist
+  state musHideIdle = false persist
   state musArt = "auto" persist
   state musEq = true persist
   state musActs = true persist
@@ -327,7 +349,7 @@ face "Subnet Home" {
       none: ["Nothing curious to report today.", "All quiet in the world of technology.", "Nothing in the best reads today.", "Google News is silent today.", "Hacker News is silent today."],
       loading: "The compositors are setting the type…", saysPre: "from", saysPost: "",
       colophon: "Printed by Subnet Home · pull down for a fresh edition",
-      update: "UPDATE", swipeDown: "SWIPE DOWN TO UPDATE", swipeUp: "SWIPE UP FOR APPS", selfAd: "SELF ADVERTISING", notif: "NOTIFICATIONS", city: "Language", pics: "Pictures", eink: "E-ink", real: "Real photo", worktrees: "WORKTREES", worktree: "WORKTREE", newsMode: "Accueil", deals: "Jeux en promo", free: "GRATUIT", nodeals: "Aucune promo aujourd'hui.", cve: "Avis CVE", nocve: "Aucun nouveau CVE ces dernières 24 heures.", worktrees: "WORKTREES", worktree: "WORKTREE", newsMode: "Home", deals: "Game Deals", free: "FREE", nodeals: "No deals today.", cve: "CVE records", nocve: "No new CVEs in the last 24 hours.", exposed: "Exposed articles", music: "Music", nothing: "nothing playing", smaller: "Smaller", bigger: "Bigger", settings: "Settings", done: "Done", hp: "Headphones", hpAllow: "tap to allow bluetooth", hpNeed: "needs android 17", hpOff: "not connected", hpL: "Left", hpR: "Right", hpC: "Case", hpH: "Headset", hpChg: "charging", hpEar: "in ear", hpCaseS: "in case", hpOut: "out", hpOffM: "Off", hpTrM: "Transparency", hpAdM: "Adaptive", hpConn: "Connect",  art: "Artwork", auto: "Auto", photo: "Photo", vinyl: "Vinyl", step: "Seek step", eq: "Equalizer", acts: "App actions", fillL: "Filled background", reset: "Reset", chats: "Conversations", nochats: "No chats found.", human: "Human", privB: "Privacy", more: "SHOW MORE",
+      update: "UPDATE", swipeDown: "SWIPE DOWN TO UPDATE", swipeUp: "SWIPE UP FOR APPS", selfAd: "SELF ADVERTISING", notif: "NOTIFICATIONS", city: "Language", pics: "Pictures", eink: "E-ink", real: "Real photo", worktrees: "WORKTREES", worktree: "WORKTREE", newsMode: "Accueil", deals: "Jeux en promo", free: "GRATUIT", nodeals: "Aucune promo aujourd'hui.", cve: "Avis CVE", nocve: "Aucun nouveau CVE ces dernières 24 heures.", worktrees: "WORKTREES", worktree: "WORKTREE", newsMode: "Home", deals: "Game Deals", free: "FREE", nodeals: "No deals today.", cve: "CVE records", nocve: "No new CVEs in the last 24 hours.", exposed: "Exposed articles", music: "Music", nothing: "nothing playing", smaller: "Smaller", bigger: "Bigger", settings: "Settings", done: "Done", hp: "Headphones", hpAllow: "tap to allow bluetooth", hpNeed: "needs android 17", hpOff: "not connected", hpL: "Left", hpR: "Right", hpC: "Case", hpH: "Headset", hpChg: "charging", hpEar: "in ear", hpCaseS: "in case", hpOut: "out", hpOffM: "Off", hpTrM: "Transparency", hpAdM: "Adaptive", hpConn: "Connect",  art: "Artwork", auto: "Auto", photo: "Photo", vinyl: "Vinyl", step: "Seek step", eq: "Equalizer", acts: "App actions", fillL: "Filled background", hideIdle: "유휴 시 숨기기", hideIdle: "アイドル時に隠す", hideIdle: "Masquer au repos", hideIdle: "Hide when idle", reset: "Reset", chats: "Conversations", nochats: "No chats found.", human: "Human", privB: "Privacy", more: "SHOW MORE", scripts: "Scripts", noscripts: "no scripts yet — + add creates one and opens it in an editor", addScript: "add", create: "create", cancel: "cancel", namePh: "name — letters, digits, - _", sortBy: "sort",
       server: "server", style: "style", dev: "dev",
       cry: ["EXTRAORDINARY!", "LATEST BY TELEGRAPH", "THE WEEK'S FINEST", "GOOGLE NEWS", "HACKER NEWS"], tops: ["No. I", "No. II", "No. III", "No. IV", "No. V"],
       dateLoc: "en-US", datePatT: "EEEE, MMMM d",
@@ -350,7 +372,7 @@ face "Subnet Home" {
       none: ["Rien de curieux à signaler aujourd'hui.", "Le monde de la technologie est calme aujourd'hui.", "Rien de meilleur aujourd'hui.", "Google News est silencieux aujourd'hui.", "Hacker News est silencieux aujourd'hui."],
       loading: "Les compositeurs assemblent les caractères…", saysPre: "selon", saysPost: "",
       colophon: "Imprimé par Subnet Home · tirez vers le bas pour une édition fraîche",
-      update: "MAJ", swipeDown: "TIREZ VERS LE BAS · MAJ", swipeUp: "GLISSER POUR LES APPS ↑", selfAd: "NOTRE PUBLICITÉ", notif: "NOTIFICATIONS", worktrees: "WORKTREES", worktree: "WORKTREE", newsMode: "Accueil", deals: "Jeux en promo", free: "GRATUIT", nodeals: "Aucune promo aujourd'hui.", cve: "Avis CVE", nocve: "Aucun nouveau CVE ces dernières 24 heures.", exposed: "Articles affichés", music: "Musique", nothing: "rien en lecture", smaller: "Plus petit", bigger: "Plus grand", settings: "Réglages", done: "Terminé", hp: "Écouteurs", hpAllow: "toucher pour autoriser le bluetooth", hpNeed: "nécessite android 17", hpOff: "non connecté", hpL: "Gauche", hpR: "Droite", hpC: "Boîtier", hpH: "Casque", hpChg: "en charge", hpEar: "dans l'oreille", hpCaseS: "dans le boîtier", hpOut: "dehors", hpOffM: "Arrêt", hpTrM: "Transparence", hpAdM: "Adaptatif", hpConn: "Connecter",  art: "Pochette", auto: "Auto", photo: "Photo", vinyl: "Vinyle", step: "Pas de recherche", eq: "Égaliseur", acts: "Actions de l'app", fillL: "Fond plein", reset: "Réinitialiser", chats: "Conversations", nochats: "Aucune conversation trouvée.", human: "Humain", privB: "Confidentialité", more: "VOIR PLUS", city: "Langue", pics: "Images", eink: "E-ink", real: "Photo réelle",
+      update: "MAJ", swipeDown: "TIREZ VERS LE BAS · MAJ", swipeUp: "GLISSER POUR LES APPS ↑", selfAd: "NOTRE PUBLICITÉ", notif: "NOTIFICATIONS", worktrees: "WORKTREES", worktree: "WORKTREE", newsMode: "Accueil", deals: "Jeux en promo", free: "GRATUIT", nodeals: "Aucune promo aujourd'hui.", cve: "Avis CVE", nocve: "Aucun nouveau CVE ces dernières 24 heures.", exposed: "Articles affichés", music: "Musique", nothing: "rien en lecture", smaller: "Plus petit", bigger: "Plus grand", settings: "Réglages", done: "Terminé", hp: "Écouteurs", hpAllow: "toucher pour autoriser le bluetooth", hpNeed: "nécessite android 17", hpOff: "non connecté", hpL: "Gauche", hpR: "Droite", hpC: "Boîtier", hpH: "Casque", hpChg: "en charge", hpEar: "dans l'oreille", hpCaseS: "dans le boîtier", hpOut: "dehors", hpOffM: "Arrêt", hpTrM: "Transparence", hpAdM: "Adaptatif", hpConn: "Connecter",  art: "Pochette", auto: "Auto", photo: "Photo", vinyl: "Vinyle", step: "Pas de recherche", eq: "Égaliseur", acts: "Actions de l'app", fillL: "Fond plein", reset: "Réinitialiser", chats: "Conversations", nochats: "Aucune conversation trouvée.", human: "Humain", privB: "Confidentialité", more: "VOIR PLUS", scripts: "Scripts", noscripts: "aucun script — + ajoute-en un et ouvre-le dans un éditeur", addScript: "ajouter", create: "créer", cancel: "annuler", namePh: "nom — lettres, chiffres, - _", sortBy: "tri", city: "Langue", pics: "Images", eink: "E-ink", real: "Photo réelle",
       server: "serveur", style: "style", dev: "dév.",
       cry: ["EXTRAORDINAIRE !", "DERNIÈRES NOUVELLES PAR TÉLÉGRAPHE", "LE MEILLEUR DE LA SEMAINE", "GOOGLE NEWS", "HACKER NEWS"], tops: ["Nº I", "Nº II", "Nº III", "Nº IV", "Nº V"],
       dateLoc: "fr-FR", datePatT: "EEEE d MMMM",
@@ -373,7 +395,7 @@ face "Subnet Home" {
       none: ["今日は珍しいニュースはありません。", "今日のテクノロジーの世界は静かです。", "今日は週間ベストはありません。", "今日はGoogleニュースはありません。", "今日はHacker Newsはありません。"],
       loading: "植字工が活字を組んでいます…", saysPre: "", saysPost: "より",
       colophon: "Subnet Home が印刷 · 下にスワイプで最新号を",
-      update: "更新", swipeDown: "下にスワイプで更新", swipeUp: "上にスワイプでアプリ", selfAd: "自己広告", notif: "通知", city: "言語", pics: "写真", eink: "電子インク", real: "実際の写真", worktrees: "ワークツリー", worktree: "ワークツリー", newsMode: "ホーム", deals: "ゲームセール", free: "無料", nodeals: "今日はセールはありません。", cve: "CVE情報", nocve: "過去24時間に新しいCVEはありません。", exposed: "表示件数", music: "音楽", nothing: "再生中なし", smaller: "小さく", bigger: "大きく", settings: "設定", done: "完了", hp: "ヘッドホン", hpAllow: "タップでBluetoothを許可", hpNeed: "Android 17が必要", hpOff: "未接続", hpL: "左", hpR: "右", hpC: "ケース", hpH: "ヘッドセット", hpChg: "充電中", hpEar: "装着中", hpCaseS: "ケース内", hpOut: "外", hpOffM: "オフ", hpTrM: "透過", hpAdM: "適応", hpConn: "接続",  art: "アートワーク", auto: "自動", photo: "写真", vinyl: "レコード", step: "シーク間隔", eq: "イコライザー", acts: "アプリの操作", fillL: "背景を塗りつぶす", reset: "リセット", chats: "会話", nochats: "チャットが見つかりません。", human: "人", privB: "プライバシー", more: "さらに表示",
+      update: "更新", swipeDown: "下にスワイプで更新", swipeUp: "上にスワイプでアプリ", selfAd: "自己広告", notif: "通知", city: "言語", pics: "写真", eink: "電子インク", real: "実際の写真", worktrees: "ワークツリー", worktree: "ワークツリー", newsMode: "ホーム", deals: "ゲームセール", free: "無料", nodeals: "今日はセールはありません。", cve: "CVE情報", nocve: "過去24時間に新しいCVEはありません。", exposed: "表示件数", music: "音楽", nothing: "再生中なし", smaller: "小さく", bigger: "大きく", settings: "設定", done: "完了", hp: "ヘッドホン", hpAllow: "タップでBluetoothを許可", hpNeed: "Android 17が必要", hpOff: "未接続", hpL: "左", hpR: "右", hpC: "ケース", hpH: "ヘッドセット", hpChg: "充電中", hpEar: "装着中", hpCaseS: "ケース内", hpOut: "外", hpOffM: "オフ", hpTrM: "透過", hpAdM: "適応", hpConn: "接続",  art: "アートワーク", auto: "自動", photo: "写真", vinyl: "レコード", step: "シーク間隔", eq: "イコライザー", acts: "アプリの操作", fillL: "背景を塗りつぶす", reset: "リセット", chats: "会話", nochats: "チャットが見つかりません。", human: "人", privB: "プライバシー", more: "さらに表示", scripts: "スクリプト", noscripts: "スクリプトはありません — + で作成してエディタで開きます", addScript: "追加", create: "作成", cancel: "キャンセル", namePh: "名前 — 英字・数字・- _", sortBy: "並び",
       server: "サーバー", style: "スタイル", dev: "開発",
       cry: ["珍報！", "最新電報ニュース", "週間ベスト", "Googleニュース", "Hacker News"], tops: ["第I号", "第II号", "第III号", "第IV号", "第V号"],
       dateLoc: "ja-JP", datePatT: "M月d日EEEE",
@@ -396,7 +418,7 @@ face "Subnet Home" {
       none: ["오늘은 이색 뉴스가 없습니다.", "오늘은 기술계가 조용합니다.", "오늘은 최고의 뉴스가 조용합니다.", "오늘은 Google 뉴스가 조용합니다.", "오늘은 Hacker News가 조용합니다."],
       loading: "식자공이 활자를 맞추는 중…", saysPre: "", saysPost: " 전함",
       colophon: "Subnet Home에서 인쇄 · 아래로 밀어 새 판 보기",
-      update: "업데이트", swipeDown: "아래로 스와이프해 업데이트", swipeUp: "위로 밀어 앱 열기", selfAd: "자체 광고", notif: "알림", city: "언어", pics: "사진", eink: "E-잉크", real: "실제 사진", worktrees: "워크트리", worktree: "워크트리", newsMode: "홈", deals: "게임 특가", free: "무료", nodeals: "오늘은 특가가 없습니다.", cve: "CVE 기록", nocve: "지난 24시간 동안 새 CVE가 없습니다.", exposed: "노출 기사", music: "음악", nothing: "재생 중 없음", smaller: "작게", bigger: "크게", settings: "설정", done: "완료", hp: "헤드폰", hpAllow: "탭하여 블루투스 허용", hpNeed: "android 17 필요", hpOff: "연결 안 됨", hpL: "왼쪽", hpR: "오른쪽", hpC: "케이스", hpH: "헤드셋", hpChg: "충전 중", hpEar: "착용 중", hpCaseS: "케이스 안", hpOut: "밖", hpOffM: "끔", hpTrM: "투명", hpAdM: "적응", hpConn: "연결",  art: "아트워크", auto: "자동", photo: "사진", vinyl: "바이닐", step: "탐색 간격", eq: "이퀄라이저", acts: "앱 동작", fillL: "배경 채우기", reset: "재설정", chats: "대화", nochats: "채팅이 없습니다.", human: "사람", privB: "프라이버시", more: "더 보기",
+      update: "업데이트", swipeDown: "아래로 스와이프해 업데이트", swipeUp: "위로 밀어 앱 열기", selfAd: "자체 광고", notif: "알림", city: "언어", pics: "사진", eink: "E-잉크", real: "실제 사진", worktrees: "워크트리", worktree: "워크트리", newsMode: "홈", deals: "게임 특가", free: "무료", nodeals: "오늘은 특가가 없습니다.", cve: "CVE 기록", nocve: "지난 24시간 동안 새 CVE가 없습니다.", exposed: "노출 기사", music: "음악", nothing: "재생 중 없음", smaller: "작게", bigger: "크게", settings: "설정", done: "완료", hp: "헤드폰", hpAllow: "탭하여 블루투스 허용", hpNeed: "android 17 필요", hpOff: "연결 안 됨", hpL: "왼쪽", hpR: "오른쪽", hpC: "케이스", hpH: "헤드셋", hpChg: "충전 중", hpEar: "착용 중", hpCaseS: "케이스 안", hpOut: "밖", hpOffM: "끔", hpTrM: "투명", hpAdM: "적응", hpConn: "연결",  art: "아트워크", auto: "자동", photo: "사진", vinyl: "바이닐", step: "탐색 간격", eq: "이퀄라이저", acts: "앱 동작", fillL: "배경 채우기", reset: "재설정", chats: "대화", nochats: "채팅이 없습니다.", human: "사람", privB: "프라이버시", more: "더 보기", scripts: "스크립트", noscripts: "스크립트 없음 — +로 만들어 에디터에서 열기", addScript: "추가", create: "만들기", cancel: "취소", namePh: "이름 — 문자, 숫자, - _", sortBy: "정렬",
       server: "서버", style: "스타일", dev: "개발",
       cry: ["이색 소식!", "전보로 온 최신 소식", "이번 주의 최고", "Google 뉴스", "Hacker News"], tops: ["제I호", "제II호", "제III호", "제IV호", "제V호"],
       dateLoc: "ko-KR", datePatT: "M월 d일 EEEE",
@@ -599,6 +621,14 @@ face "Subnet Home" {
   let waPkgs = ["com.whatsapp", "com.whatsapp.w4b"]
   let chatsH = (nof.items ?? []).filter(i => contains(waPkgs, i.package ?? "") && i.title != "WhatsApp" && i.title != "WhatsApp Business")
   let chatsHShown = take(chatsH, showN3)
+  let scSortLabel = scSort == "name" ? "A–Z" : scSort == "nameDesc" ? "Z–A" : "new"
+  let scNextSort = scSort == "name" ? "nameDesc" : scSort == "new" ? "name" : "new"
+  let scByName = scRows == null ? null : scRows.sortBy(r => lower(r.name))
+  let scList = scRows == null ? null : scSort == "new" ? scRows.sortBy(r => -r.mtime) : scSort == "nameDesc" ? reverse(scByName) : scByName
+  let scNameOk = scSubmitted && scPending != "" && match(scPending, "^[A-Za-z0-9][A-Za-z0-9_-]*$") != null
+  let scNameTaken = scNameOk && any(scList ?? [], r => r.name == scPending)
+  let scEditCmd = scEditor == null ? "vi" : scEditor == "" ? "vi" : scEditor
+
   let gcur = games == [] ? "USD" : (games[0].currency ?? "USD")
   let gzeroDec = ["IDR", "JPY", "KRW", "VND", "CLP", "COP", "HUF", "INR", "TWD", "KZT"]
   let gsymbols = {USD: "$", EUR: "€", GBP: "£", JPY: "¥", KRW: "₩", CNY: "CN¥"}
@@ -1095,6 +1125,26 @@ face "Subnet Home" {
   }
 
   // One entry in the worktrees menu; add a page by adding a line where the menu is built.
+  // One script of the launcher, boxed like the other home rows.
+  component ScRow(r) {
+    Row {
+      fill: width
+      gap: 10
+      padding: [10, 8]
+      border: 1
+      borderColor: ink
+      radius: 10
+      onTap: { haptic(); terminal("${sh(r.path)} ${sh(r.name)}") }
+      Column {
+        weight: 1
+        gap: 1
+        Text { text: r.name; font: mono; fontSize: 14; color: ink; maxLines: 1 }
+        Text { text: r.hint ?? ""; font: body; fontSize: 12; color: faded; maxLines: 1 }
+      }
+      Text { text: fmtTime(r.mtime, "EEE d MMM", null, T.loc); style: small; color: faded; width: 88; align: end; maxLines: 1 }
+    }
+  }
+
   component Witem(label, m) {
     Text {
       text: mode == m ? "❦ " + label : "·  " + label
@@ -1211,6 +1261,7 @@ face "Subnet Home" {
             Witem { label: T.deals; m: "deals" }
             Witem { label: T.cve; m: "cve" }
             Witem { label: T.chats; m: "chats" }
+            Witem { label: T.scripts; m: "scripts" }
             Weink { }
             Wshow { }
           }
@@ -1549,6 +1600,7 @@ face "Subnet Home" {
       // The music box: one line when nothing is playing, otherwise cover art at the chosen size with
       // transport controls. The gear (always there, even idle) opens the settings popup: size,
       // seek step, artwork (auto/photo/e-ink/vinyl-vis), equalizer, app actions, filled background.
+      if musHas || !musHideIdle {
       Column {
         fill: width
         gap: 8
@@ -1558,7 +1610,7 @@ face "Subnet Home" {
         radius: 10
         background: musFill ? paper : transparent
         if musHas {
-          if musArt == "vinyl" {
+          if !musFold && musArt == "vinyl" {
             Box {
               fill: width
               height: musSize
@@ -1683,13 +1735,13 @@ face "Subnet Home" {
     }
               }
             }
-          } else if mus.art != null {
+          } else if !musFold && mus.art != null {
             Box {
               fill: width
               onTap: media("open")
               Print { src: mus.art; h: musSize; fe: musArt }
             }
-          } else {
+          } else if !musFold {
             Box {
               fill: width
               height: musSize
@@ -1704,6 +1756,7 @@ face "Subnet Home" {
               }
             }
           }
+          if !musFold {
           Row {
             fill: width
             align: center
@@ -1722,11 +1775,12 @@ face "Subnet Home" {
               }
             }
           }
+          }
           Text { text: mus.title; font: headline; fontWeight: 900; fontSize: 20; color: ink; align: center; fill: width; maxLines: 2; onTap: media("open") }
           if musSub != "" {
             Text { text: musSub; font: bodyI; fontSize: 13; color: faded; align: center; fill: width; maxLines: 1 }
           }
-          if musDur > 0 {
+          if !musFold && musDur > 0 {
             Row {
               fill: width
               align: center
@@ -1752,7 +1806,7 @@ face "Subnet Home" {
             Text { text: "▶|"; fontSize: 15; color: ink; border: 1; borderColor: ink; radius: 10; padding: [16, 6]; maxLines: 1; onTap: media("next") }
             Text { text: "▶▶"; fontSize: 15; color: ink; border: 1; borderColor: ink; radius: 10; padding: [16, 6]; maxLines: 1; onTap: media("seek", musPos + musStep) }
           }
-          if musActs && mus.actions != null {
+          if !musFold && musActs && mus.actions != null {
             Row {
               fill: width
               justify: center
@@ -1769,6 +1823,7 @@ face "Subnet Home" {
           fill: width
           align: center
           Spacer { weight: 1 }
+          if musHas { Text { text: musFold ? "▸" : "▾"; fontSize: 14; color: faded; border: 1; borderColor: ink; radius: 10; padding: [8, 2]; maxLines: 1; onTap: musFold = !musFold } }
           Text { text: "⚙"; fontSize: 14; color: faded; border: 1; borderColor: ink; radius: 10; padding: [8, 2]; maxLines: 1; onTap: musSet = true }
           Popup {
             visible: musSet
@@ -1823,13 +1878,19 @@ face "Subnet Home" {
               Row {
                 fill: width
                 justify: center
+                Text { text: musHideIdle ? "❦ ${T.hideIdle}" : T.hideIdle; font: mono; fontSize: 11; color: musHideIdle ? paper : ink; background: musHideIdle ? ink : transparent; border: 1; borderColor: ink; radius: 10; padding: [8, 3]; maxLines: 1; onTap: musHideIdle = !musHideIdle }
+              }
+              Row {
+                fill: width
+                justify: center
                 Text { text: musHp ? "❦ ${T.hp}" : T.hp; font: mono; fontSize: 11; color: musHp ? paper : ink; background: musHp ? ink : transparent; border: 1; borderColor: ink; radius: 10; padding: [8, 3]; maxLines: 1; onTap: musHp = !musHp }
               }
-              Text { text: T.reset; font: mono; fontSize: 11; color: rubric; border: 1; borderColor: rubric; radius: 10; padding: [8, 3]; align: center; maxLines: 1; onTap: { musSize = 140; musArt = "auto"; musEq = true; musActs = true; musStep = 10; musFill = false; musHp = false } }
+              Text { text: T.reset; font: mono; fontSize: 11; color: rubric; border: 1; borderColor: rubric; radius: 10; padding: [8, 3]; align: center; maxLines: 1; onTap: { musSize = 140; musArt = "auto"; musEq = true; musActs = true; musStep = 10; musFill = false; musHp = false; musFold = false; musHideIdle = false } }
               Text { text: T.done; font: bodyB; fontSize: 11; letterSpacing: 2; color: paper; background: ink; radius: 10; padding: [12, 5]; align: center; maxLines: 1; onTap: musSet = false }
             }
           }
         }
+      }
       }
 
       // The headphones, only while the setting is on (off by default).
@@ -2052,6 +2113,43 @@ face "Subnet Home" {
           } else {
             for v in cveShown key v.id { Cve { v: v } }
           }
+        }
+      } else if mode == "scripts" {
+        WheadBox { label: "❦  ${T.worktree}:  ${T.scripts} · ${len(scList)}  ❦" }
+        Row {
+          fill: width
+          gap: 6
+          justify: center
+          Text { text: "${T.sortBy}: ${scSortLabel}"; font: bodyB; fontSize: 11; color: ink; border: 1; borderColor: ink; radius: 10; padding: [10, 4]; maxLines: 1; onTap: { haptic(); scSort = scNextSort } }
+          Text { text: "+ ${T.addScript}"; font: bodyB; fontSize: 11; color: ink; border: 1; borderColor: ink; radius: 10; padding: [10, 4]; maxLines: 1; onTap: { haptic(); scAdding = true; scErr = ""; scPending = ""; scSubmitted = false } }
+          Text { text: "↻"; font: bodyB; fontSize: 11; color: ink; border: 1; borderColor: ink; radius: 10; padding: [10, 4]; maxLines: 1; onTap: { haptic(); refresh() } }
+        }
+        if scAdding {
+          Column {
+            fill: width
+            gap: 6
+            padding: [10, 8]
+            border: 1
+            borderColor: ink
+            radius: 10
+            Input { text: scPending; placeholder: T.namePh; onChange: { scPending = value; scSubmitted = false; scErr = "" } onSubmit: scSubmitted = true }
+            Row {
+              gap: 6
+              justify: center
+              Text { text: T.create; font: bodyB; fontSize: 11; color: paper; background: ink; border: 1; borderColor: ink; radius: 10; padding: [10, 4]; maxLines: 1; onTap: { haptic(); scSubmitted = true } }
+              Text { text: T.cancel; font: bodyB; fontSize: 11; color: ink; border: 1; borderColor: ink; radius: 10; padding: [10, 4]; maxLines: 1; onTap: { haptic(); scAdding = false; scSubmitted = false; scErr = "" } }
+            }
+            if scErr != "" {
+              Text { text: scErr; font: bodyB; fontSize: 12; color: rubric; align: center }
+            }
+          }
+        }
+        if scRows == null {
+          Text { text: "…"; font: bodyI; fontSize: 13; color: faded; align: center }
+        } else if len(scList) == 0 {
+          Text { text: T.noscripts; font: bodyI; fontSize: 13; color: faded; align: center }
+        } else {
+          for r in scList key r.path { ScRow { r: r } }
         }
       } else if mode == "chats" {
         Column {
